@@ -1,0 +1,23 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Raw dataset & large pretrained weights (>100 MB GitHub limit)
+raf-db-7emotions-20261201T160646Z-1-001/
+*.pth
+
+# Personal webcam captures (keep folder structure via .gitkeep)
+data/webcam_eval/*/*.jpg
+data/webcam_eval/*/*.jpeg
+data/webcam_eval/*/*.png
+
+# Intermediate embedding chunks (merged .npy files are kept)
+outputs/embeddings/*/chunks/
+
+# AI agent plans, prompts, and internal recon logs
+PLAN.md
+plan.md
+*MEGA_PROMPT*.md
+outputs/phase0_report.md

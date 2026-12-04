@@ -1,0 +1,24 @@
+dinov3_repo: "dinov3 source code"
+weights_path: "dinov3_convnext_base_pretrain_lvd1689m-801f2ba9.pth"
+dataset_path: "raf-db-7emotions-20261201T160646Z-1-001/raf-db-7emotions"
+outputs_dir: "outputs"
+
+model_entry: "dinov3_convnext_base"
+preprocess_mode: "harmonized"
+harmonize_crop_fraction: 0.7593
+image_size: 224
+batch_size: 32
+device: "cuda"
+seed: 42
+
+class_names:
+  - "anger"
+  - "disgust"
+  - "fear"
+  - "happiness"
+  - "neutral"
+  - "sadness"
+  - "surprise"
+
+mean: [0.485, 0.456, 0.406]
+std: [0.229, 0.224, 0.225]
