@@ -26,18 +26,23 @@ def get_haar_cascade() -> cv2.CascadeClassifier:
     return _HAAR_CASCADE
 
 
-def detect_largest_face(img_rgb: np.ndarray) -> tuple[int, int, int, int] | None:
-    """Detect faces in an RGB uint8 array and return the largest (x, y, w, h) box or None."""
+def detect_faces(img_rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Detect all faces in an RGB uint8 array as (x, y, w, h) boxes."""
     gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     min_side = max(20, min(w, h) // 10)
     boxes = get_haar_cascade().detectMultiScale(
         gray, scaleFactor=1.1, minNeighbors=3, minSize=(min_side, min_side)
     )
-    if len(boxes) == 0:
+    return [(int(x), int(y), int(bw), int(bh)) for (x, y, bw, bh) in boxes]
+
+
+def detect_largest_face(img_rgb: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Detect faces in an RGB uint8 array and return the largest (x, y, w, h) box or None."""
+    boxes = detect_faces(img_rgb)
+    if not boxes:
         return None
-    x, y, bw, bh = max(boxes, key=lambda b: int(b[2]) * int(b[3]))
-    return int(x), int(y), int(bw), int(bh)
+    return max(boxes, key=lambda b: b[2] * b[3])
 
 
 def crop_with_margin(
@@ -59,7 +64,7 @@ def harmonize(pil_img: Image.Image, crop_fraction: float = 0.7593) -> Image.Imag
     """Harmonize hi-res images to match 100x100 tight face crops via center-crop + INTER_AREA."""
     if pil_img.mode != "RGB":
         pil_img = pil_img.convert("RGB")
-    if pil_img.size == (100, 100):
+    if max(pil_img.size) <= 100:
         return pil_img
 
     w, h = pil_img.size

@@ -10,6 +10,8 @@ image_size: 224
 batch_size: 32
 device: "cuda"
 seed: 42
+# Compensates for FFHQ-vs-RAF-DB source bias on live webcam frames (0.0 disables).
+neutral_logit_offset: -10.0
 
 class_names:
   - "anger"

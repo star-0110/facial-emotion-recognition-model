@@ -77,11 +77,37 @@ def main() -> None:
     labels_arr = np.array(labels, dtype=np.int64)
     print(f"Extracted webcam_eval embeddings: shape={embeddings.shape}, labels={labels_arr.shape}")
 
-    # Placeholder for Phase 4 classifier head predictions:
-    # head = load_head(out_dir / "head/best.pt")
-    # logits = head(torch.from_numpy(embeddings).to(device))
-    # preds = logits.argmax(dim=1).cpu().numpy()
-    print("Head predictions: [Phase 4 placeholder — train head first]")
+    head_path = out_dir / "head" / "best.pt"
+    if not head_path.exists():
+        print("Head checkpoint not found at outputs/head/best.pt — run scripts/04_train_head.py first.")
+        return
+
+    ckpt = torch.load(str(head_path), map_location=device, weights_only=True)
+    if ckpt["arch"] == "linear":
+        head = torch.nn.Linear(ckpt["in_dim"], ckpt["num_classes"])
+    else:
+        head = torch.nn.Sequential(
+            torch.nn.LayerNorm(ckpt["in_dim"]),
+            torch.nn.Linear(ckpt["in_dim"], ckpt["hidden_dim"]),
+            torch.nn.GELU(),
+            torch.nn.Dropout(0.3),
+            torch.nn.Linear(ckpt["hidden_dim"], ckpt["num_classes"]),
+        )
+    head.load_state_dict(ckpt["state_dict"])
+    head.to(device).eval()
+
+    emb_t = torch.from_numpy(embeddings).to(device)
+    if ckpt.get("l2_normalize", True):
+        emb_t = torch.nn.functional.normalize(emb_t, dim=1)
+    with torch.inference_mode():
+        probs = torch.softmax(head(emb_t), dim=1).cpu().numpy()
+    preds = probs.argmax(axis=1)
+
+    acc = float((preds == labels_arr).mean())
+    print(f"Webcam eval accuracy ({ckpt['arch']}): {acc:.4f} ({int((preds == labels_arr).sum())}/{len(labels_arr)})")
+    for (img_path, true_idx), pred_idx, prob_row in zip(samples, preds, probs):
+        print(f"  {img_path.parent.name}/{img_path.name}: true={names[true_idx]}, pred={names[int(pred_idx)]} ({prob_row[pred_idx]:.2f})")
+
 
 
 if __name__ == "__main__":

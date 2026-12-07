@@ -12,7 +12,9 @@ This branch (`embedding-and-preproccessing`) contains the **preprocessing, data 
 ├── configs/
 │   └── config.yaml                  # Paths, image size (224), normalization, class names, seed
 ├── data/
-│   └── webcam_eval/<emotion>/       # Empty folders (keys 0–6) for your own webcam test captures
+│   └── webcam_eval/<emotion>/       # Folders (keys 0–6) for your own webcam test captures
+├── app/
+│   └── live_fer.py                  # Live webcam FER app (Haar + DINOv3 + IoU EMA + prob bars)
 ├── dinov3 source code/              # Official DINOv3 model code (read-only)
 ├── outputs/
 │   ├── embeddings/
@@ -34,8 +36,13 @@ This branch (`embedding-and-preproccessing`) contains the **preprocessing, data 
 │   ├── 02b_near_dup_check.py        # Strict dHash (Hamming 0/1/2) & 24 closest train/test pairs
 │   ├── 03_extract_embeddings.py     # Chunked, resumable embedding extraction (--mode)
 │   ├── 03b_eval_embeddings.py       # LogReg & cosine kNN baselines + leakage/t-SNE/CV analysis
+│   ├── 04_train_head.py             # Train linear & MLP heads on harmonized embeddings
+│   ├── 04b_finetune_backbone.py     # Fine-tune ConvNeXt stages.2/3 + norm + MLP head
+│   ├── 05_predict_image.py          # Single-image emotion prediction CLI
 │   ├── capture_webcam_eval.py       # Interactive OpenCV tool to capture labeled webcam frames (0–6)
-│   └── eval_webcam.py               # Detect, harmonize, & embed data/webcam_eval/ (head placeholder)
+│   └── eval_webcam.py               # Evaluate head on data/webcam_eval/
+├── tests/
+│   └── test_pipeline.py             # Unit tests for preprocessing, label map, and IoU tracking
 ├── src/
 │   ├── data/
 │   │   ├── dataset.py               # Memory-mapped PyArrow IPC lazy dataset reader
@@ -78,27 +85,34 @@ You **do not** need these to train classifier heads on the saved embeddings in `
 
 ---
 
-## How to Continue From Here
+## Run Order & Usage
 
-### Step 1: Train a Classifier Head (No GPU/Raw Dataset Needed)
-1. Load `outputs/embeddings/harmonized/train_embeddings.npy` and `train_labels.npy`.
-2. Filter to `outputs/train_dedup_indices.json` (`16,374` unique samples), then carve a **stratified** train/validation split (e.g. `85/15`) for early stopping.
-3. Train a linear probe and/or small MLP (`LayerNorm -> Linear -> GELU -> Dropout -> Linear`) with **class-weighted cross-entropy loss** to handle class imbalance (`fear`: 285 vs `happiness`: 4,755).
-4. Evaluate on `outputs/test_clean_indices.json` (and the 6-class non-neutral subset) and save the best checkpoint to `outputs/head/best.pt`.
+### Run the Live Webcam App
+```powershell
+.venv\Scripts\python.exe app\live_fer.py
+```
+- **Controls:** `s` saves a screenshot to `outputs/screenshots/`, `q` / `Esc` / **X** quits.
+- Tune `neutral_logit_offset` in `configs/config.yaml` (`-14.5` by default) to adjust `neutral` sensitivity on your camera.
 
-### Step 2: Test on Your Own Webcam Photos
-1. Capture labeled frames (keys `0–6`, `X`/`Esc`/`q` to close):
-   ```powershell
-   .venv\Scripts\python.exe scripts\capture_webcam_eval.py
-   ```
-2. Load `outputs/head/best.pt` inside `scripts/eval_webcam.py` (where the placeholder is marked) to measure real-world webcam accuracy.
+### Predict on a Single Image
+```powershell
+.venv\Scripts\python.exe scripts\05_predict_image.py path\to\face.jpg
+```
 
-### Step 3: Build the Live Webcam App
-- Reuse `detect_largest_face()`, `crop_with_margin(..., margin=0.10)`, and `harmonize()` from `src/data/preprocess.py`, plus `load_backbone()` from `src/model_loader.py` (with `torch.amp.autocast("cuda", dtype=torch.float16)` gated on CUDA) and your trained head.
+### Retrain Head / Fine-Tune Backbone
+```powershell
+.venv\Scripts\python.exe scripts\04_train_head.py            # Frozen embeddings -> outputs/head/best.pt (0.8204 acc)
+.venv\Scripts\python.exe scripts\04b_finetune_backbone.py    # Fine-tune stages.2/3 -> outputs/finetuned/best.pt (0.8979 acc)
+```
+
+### Run Unit Tests
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
 ---
 
-## Known Dataset Caveats
-- **Source shortcut on `neutral`:** Even after degradation (`0.9834`) and tight face cropping (`0.9895`), linear probes separate `neutral` from the other 6 classes at `>98%` due to dataset source differences. Always validate real `neutral` calibration on `data/webcam_eval/`.
+## Known Limitations
+- **Source shortcut on `neutral`:** Even after harmonization, `neutral` in this dataset comes from hi-res FFHQ portraits while the other 6 classes are `100×100` crops, causing `neutral` over-prediction on clean webcams (`neutral_logit_offset` in `configs/config.yaml` compensates for this at inference).
 - **Train/test leakage:** `470` test samples have cosine similarity `≥ 0.90` to a train sample. Use `outputs/test_clean_indices.json` (`N=3,625`) for honest evaluation.
-- **Class imbalance:** `fear` (`285`) and `disgust` (`715`) are much smaller than `happiness` (`4,755`).
+- **Class imbalance & domain gap:** `fear` (`285`) and `disgust` (`715`) are much smaller than `happiness` (`4,755`); lighting, occlusion, and head pose outside frontal Haar detection also reduce accuracy.
