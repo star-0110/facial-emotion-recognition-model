@@ -19,19 +19,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import importlib.util
-_spec = importlib.util.spec_from_file_location("embed_fer2013", PROJECT_ROOT / "scripts/06_embed_fer2013.py")
-_mod = importlib.util.module_from_spec(_spec)
-assert _spec and _spec.loader
-_spec.loader.exec_module(_mod)
-Fer2013FolderDataset = _mod.Fer2013FolderDataset
-from src.data.dataset import RafDbArrowDataset
+from src.data.dataset import AffectNetYoloDataset, Fer2013FolderDataset, RafDbArrowDataset
 from src.data.preprocess import build_transform, harmonize
 from src.model_loader import load_backbone, load_head
 
 
 def build_train_transform(cfg: dict[str, Any]) -> transforms.Compose:
-    """Build harmonized + train-time augmentation transform."""
+    """Build harmonized + train-time augmentation transform without destructive blur."""
     crop_fraction = float(cfg.get("harmonize_crop_fraction", 0.7593))
     size = int(cfg["image_size"])
     mean = tuple(float(v) for v in cfg["mean"])
@@ -79,6 +73,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--patience", type=int, default=3)
     parser.add_argument("--include-fer2013", action="store_true")
+    parser.add_argument("--include-affectnet", action="store_true")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
@@ -109,15 +104,30 @@ def main() -> None:
     y_tr_sub = y_tr_all[np.array(tr_idx, dtype=np.int64)]
 
     if args.include_fer2013:
-        fer_root = PROJECT_ROOT / "FER 2013 data/train"
+        fer_root = PROJECT_ROOT / "data/FER 2013 data/train"
         fer_tr_full = Fer2013FolderDataset(fer_root, label_map_path, transform=build_train_transform(cfg))
         fer_va_full = Fer2013FolderDataset(fer_root, label_map_path, transform=build_transform(cfg))
+        assert len(fer_tr_full) == 28709, f"Expected 28709 FER2013 train images, got {len(fer_tr_full)}"
+        dup_set = set(json.loads((out_dir / "fer_dup_indices.json").read_text(encoding="utf-8")))
         fer_labels = np.array([lbl for _, lbl in fer_tr_full.samples], dtype=np.int64)
         fer_tr_idx, fer_va_idx = next(StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed).split(fer_labels, fer_labels))
-        train_ds = ConcatDataset([train_ds, Subset(fer_tr_full, fer_tr_idx.tolist())])
+        fer_tr_clean = [int(i) for i in fer_tr_idx if int(i) not in dup_set]
+        train_ds = ConcatDataset([train_ds, Subset(fer_tr_full, fer_tr_clean)])
         val_ds = ConcatDataset([val_ds, Subset(fer_va_full, fer_va_idx.tolist())])
-        y_tr_sub = np.concatenate([y_tr_sub, fer_labels[fer_tr_idx]], axis=0)
-        print(f"Combined RAF-DB + FER2013 -> train={len(train_ds)}, val={len(val_ds)}")
+        y_tr_sub = np.concatenate([y_tr_sub, fer_labels[np.array(fer_tr_clean, dtype=np.int64)]], axis=0)
+
+    if args.include_affectnet:
+        aff_root = PROJECT_ROOT / "data/YOLO_format"
+        yolo_names = yaml.safe_load((aff_root / "data.yaml").read_text(encoding="utf-8"))["names"]
+        aff_tr_full = AffectNetYoloDataset(aff_root / "train", yolo_names, label_map_path, transform=build_train_transform(cfg))
+        aff_dup = set(json.loads((out_dir / "affectnet_dup_indices.json").read_text(encoding="utf-8")))
+        aff_keep = [i for i in range(len(aff_tr_full)) if i not in aff_dup]
+        aff_labels = np.array([lbl for _, lbl, _ in aff_tr_full.samples], dtype=np.int64)
+        train_ds = ConcatDataset([train_ds, Subset(aff_tr_full, aff_keep)])
+        y_tr_sub = np.concatenate([y_tr_sub, aff_labels[np.array(aff_keep, dtype=np.int64)]], axis=0)
+
+    if args.include_fer2013 or args.include_affectnet:
+        print(f"Combined training dataset -> train={len(train_ds)}, val={len(val_ds)}")
 
     tr_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=0)
     va_loader = DataLoader(val_ds, batch_size=32, shuffle=False, num_workers=0)
@@ -138,9 +148,11 @@ def main() -> None:
         p.requires_grad_(True)
     l2_norm = bool(head_meta.get("l2_normalize", True))
 
-    # Class weights from training split
+    # Class weights (1/sqrt(count)) without blur/heavy label smoothing
     counts = np.bincount(y_tr_sub, minlength=len(names))
-    class_weights = torch.tensor(len(y_tr_sub) / (len(names) * np.maximum(counts, 1)), dtype=torch.float32, device=device)
+    cw_np = 1.0 / np.sqrt(np.maximum(counts, 1))
+    cw_np = cw_np / cw_np.mean()
+    class_weights = torch.tensor(cw_np, dtype=torch.float32, device=device)
     criterion = nn.CrossEntropyLoss(weight=class_weights)
 
     param_groups = [
@@ -199,6 +211,7 @@ def main() -> None:
                     "arch": head_meta["arch"],
                     "in_dim": head_meta["in_dim"],
                     "hidden_dim": head_meta["hidden_dim"],
+                    "dropout": float(head_meta.get("dropout", 0.3)),
                     "num_classes": head_meta["num_classes"],
                     "l2_normalize": l2_norm,
                     "class_names": names,

@@ -6,15 +6,14 @@ import sys
 import numpy as np
 from PIL import Image
 import torch
-import torch.nn.functional as F
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data.preprocess import build_transform, crop_with_margin, detect_faces, harmonize
-from src.model_loader import load_fer_models
+from src.data.preprocess import build_raw_post_transform, crop_to_tensor, detect_faces_with_eyes
+from src.model_loader import get_logit_bias_vector, load_fer_models, predict_probs_batch
 
 
 def main() -> None:
@@ -27,34 +26,31 @@ def main() -> None:
     out_dir = PROJECT_ROOT / cfg["outputs_dir"]
     names: list[str] = json.loads((out_dir / "label_map.json").read_text(encoding="utf-8"))["names"]
     crop_fraction = float(cfg.get("harmonize_crop_fraction", 0.7593))
-
-    raw_cfg = dict(cfg)
-    raw_cfg["preprocess_mode"] = "raw"
-    post_transform = build_transform(raw_cfg)
+    crop_margin = float(cfg.get("crop_margin", 0.15))
+    post_transform = build_raw_post_transform(cfg)
 
     pil_img = Image.open(args.image_path).convert("RGB")
-    boxes = detect_faces(np.asarray(pil_img))
-    if boxes:
-        crops = [harmonize(crop_with_margin(pil_img, b, margin=0.15), crop_fraction=1.0) for b in boxes]
+    detections = detect_faces_with_eyes(np.asarray(pil_img))
+    if detections:
+        tensors = [
+            crop_to_tensor(pil_img, b, post_transform, crop_margin=crop_margin, crop_fraction=crop_fraction, eyes=eyes)
+            for b, eyes in detections
+        ]
     else:
         print("No face detected; falling back to center-crop harmonize.")
-        crops = [harmonize(pil_img, crop_fraction=crop_fraction)]
+        tensors = [crop_to_tensor(pil_img, None, post_transform, crop_margin=crop_margin, crop_fraction=crop_fraction)]
 
     backbone, head, head_meta = load_fer_models(cfg, out_dir)
-    device = next(backbone.parameters()).device
-    neu_id = names.index("neutral")
-    neu_offset = float(cfg.get("neutral_logit_offset", 0.0))
+    logit_bias = get_logit_bias_vector(cfg, names)
 
-    batch = torch.stack([post_transform(c) for c in crops]).to(device)
-    with torch.inference_mode():
-        with torch.amp.autocast("cuda", dtype=torch.float16, enabled=(device.type == "cuda")):
-            emb = backbone(batch)
-        emb = emb.float()
-        if head_meta.get("l2_normalize", True):
-            emb = F.normalize(emb, dim=1)
-        logits = head(emb)
-        logits[:, neu_id] += neu_offset
-        probs = torch.softmax(logits, dim=1).cpu().numpy()
+    batch = torch.stack(tensors)
+    probs = predict_probs_batch(
+        backbone,
+        head,
+        batch,
+        l2_norm=bool(head_meta.get("l2_normalize", True)),
+        logit_bias=logit_bias,
+    )
 
     for idx, p in enumerate(probs):
         top = int(np.argmax(p))

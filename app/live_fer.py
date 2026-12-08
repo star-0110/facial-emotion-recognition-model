@@ -10,15 +10,14 @@ import cv2
 import numpy as np
 from PIL import Image
 import torch
-import torch.nn.functional as F
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data.preprocess import build_transform, crop_with_margin, detect_faces, harmonize
-from src.model_loader import load_fer_models
+from src.data.preprocess import build_raw_post_transform, crop_to_tensor, detect_faces_with_eyes
+from src.model_loader import get_logit_bias_vector, load_fer_models, predict_probs_batch
 
 
 @dataclass
@@ -93,14 +92,21 @@ class LatestFrameReader:
         self._thread.start()
 
     def _loop(self) -> None:
+        fails = 0
         while not self._stop:
             ok, frame = self.cap.read()
-            with self._lock:
-                self._ok = ok
-                if ok:
+            if ok:
+                fails = 0
+                with self._lock:
+                    self._ok = True
                     self._frame = frame
-            if not ok:
-                break
+            else:
+                fails += 1
+                if fails >= 15:
+                    with self._lock:
+                        self._ok = False
+                    break
+                time.sleep(0.02)
 
     def read(self) -> tuple[bool, np.ndarray | None]:
         with self._lock:
@@ -134,9 +140,7 @@ def main() -> None:
     out_dir = PROJECT_ROOT / cfg["outputs_dir"]
     names: list[str] = json.loads((out_dir / "label_map.json").read_text(encoding="utf-8"))["names"]
 
-    raw_cfg = dict(cfg)
-    raw_cfg["preprocess_mode"] = "raw"
-    post_transform = build_transform(raw_cfg)
+    post_transform = build_raw_post_transform(cfg)
 
     backbone, head, head_meta = load_fer_models(cfg, out_dir)
     device = next(backbone.parameters()).device
@@ -145,10 +149,12 @@ def main() -> None:
     else:
         print("WARNING: CUDA unavailable in this Python environment; running on CPU (fp32). Use .venv\\Scripts\\python.exe")
     l2_norm = bool(head_meta.get("l2_normalize", True))
-    neu_id = names.index("neutral")
-    neu_offset = float(cfg.get("neutral_logit_offset", 0.0))
+    logit_bias = get_logit_bias_vector(cfg, names)
+    crop_margin = float(cfg.get("crop_margin", 0.15))
 
-    cap = cv2.VideoCapture(0)
+    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(0)
+    if not cap.isOpened():
+        cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         raise RuntimeError("Could not open webcam (index 0).")
 
@@ -175,24 +181,19 @@ def main() -> None:
             display = frame_bgr.copy()
             h_img, w_img = display.shape[:2]
             rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-            boxes = detect_faces(rgb)
+            detections = detect_faces_with_eyes(rgb)
 
-            if boxes:
+            if detections:
                 pil_full = Image.fromarray(rgb)
+                boxes = [b for b, _ in detections]
                 tensors = [
-                    post_transform(harmonize(crop_with_margin(pil_full, b, margin=0.15), crop_fraction=1.0))
-                    for b in boxes
+                    crop_to_tensor(pil_full, b, post_transform, crop_margin=crop_margin, eyes=eyes)
+                    for b, eyes in detections
                 ]
-                batch = torch.stack(tensors).to(device)
-                with torch.inference_mode():
-                    with torch.amp.autocast("cuda", dtype=torch.float16, enabled=(device.type == "cuda")):
-                        emb = backbone(batch)
-                    emb = emb.float()
-                    if l2_norm:
-                        emb = F.normalize(emb, dim=1)
-                    logits = head(emb)
-                    logits[:, neu_id] += neu_offset
-                    probs = torch.softmax(logits, dim=1).cpu().numpy()
+                batch = torch.stack(tensors)
+                probs = predict_probs_batch(
+                    backbone, head, batch, l2_norm=l2_norm, logit_bias=logit_bias
+                )
                 tracks = update_tracks(tracks, boxes, probs)
             else:
                 tracks = update_tracks(tracks, [], np.empty((0, len(names)), dtype=np.float32))

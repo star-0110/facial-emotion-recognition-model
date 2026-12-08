@@ -5,16 +5,22 @@ __pycache__/
 *.egg-info/
 
 # Raw dataset & large pretrained/fine-tuned weights (>100 MB GitHub limit)
-raf-db-7emotions-20261201T160646Z-1-001/
-FER 2013 data/
+data/raf-db-7emotions-20261201T160646Z-1-001/
+data/FER 2013 data/
+data/YOLO_format/
 *.pth
 outputs/finetuned/*.pt
+outputs/head/*.pt
 outputs/embeddings/fer2013/
+outputs/embeddings/affectnet/
 
 # Personal webcam captures & screenshots (keep folder structure via .gitkeep)
 data/webcam_eval/*/*.jpg
 data/webcam_eval/*/*.jpeg
 data/webcam_eval/*/*.png
+data/webcam_calib/*/*.jpg
+data/webcam_calib/*/*.jpeg
+data/webcam_calib/*/*.png
 outputs/screenshots/
 
 # Intermediate embedding chunks (merged .npy files are kept)

@@ -1,17 +1,27 @@
 dinov3_repo: "dinov3 source code"
 weights_path: "dinov3_convnext_base_pretrain_lvd1689m-801f2ba9.pth"
-dataset_path: "raf-db-7emotions-20261201T160646Z-1-001/raf-db-7emotions"
+dataset_path: "data/raf-db-7emotions-20261201T160646Z-1-001/raf-db-7emotions"
 outputs_dir: "outputs"
+yunet_model_path: "models/face_detection_yunet_2023mar.onnx"
 
 model_entry: "dinov3_convnext_base"
 preprocess_mode: "harmonized"
 harmonize_crop_fraction: 0.7593
+crop_margin: 0.10
 image_size: 224
 batch_size: 32
 device: "cuda"
 seed: 42
-# Compensates for FFHQ-vs-RAF-DB source bias on live webcam frames (0.0 disables).
-neutral_logit_offset: -10.0
+# Per-class inference logit adjustments (person-independent; tuned on multi-person val).
+logit_bias:
+  anger: 0.10
+  disgust: 0.25
+  fear: 0.25
+  happiness: 0.5
+  neutral: 0.0
+  sadness: 0.0
+  surprise: 0.0
+
 
 class_names:
   - "anger"

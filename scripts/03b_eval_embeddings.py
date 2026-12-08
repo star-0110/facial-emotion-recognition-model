@@ -1,3 +1,4 @@
+import argparse
 import json
 from pathlib import Path
 import random
@@ -64,6 +65,10 @@ def load_mode(out_dir: Path, mode: str) -> tuple[np.ndarray, np.ndarray, np.ndar
 
 def main() -> None:
     """Run Phase 3 baselines, leakage check, t-SNE, label-noise CV, and write phase3_report.md."""
+    parser = argparse.ArgumentParser(description="Evaluate saved DINOv3 embeddings.")
+    parser.add_argument("--full-test", action="store_true", help="Evaluate on full test split instead of test_clean_indices.json.")
+    args = parser.parse_args()
+
     cfg = yaml.safe_load((PROJECT_ROOT / "configs/config.yaml").read_text(encoding="utf-8"))
     seed = int(cfg["seed"])
     out_dir = PROJECT_ROOT / cfg["outputs_dir"]
@@ -71,12 +76,16 @@ def main() -> None:
     names: list[str] = label_map["names"]
     neutral_id = int(label_map["label2id"]["neutral"])
     anger_id = int(label_map["label2id"]["anger"])
+    clean_idx_path = out_dir / "test_clean_indices.json"
+    clean_idx = None if args.full_test or not clean_idx_path.exists() else np.array(json.loads(clean_idx_path.read_text(encoding="utf-8")), dtype=np.int64)
 
     results: dict[str, dict[str, Any]] = {}
     stats_lines: list[str] = []
 
     for mode in ("raw", "harmonized"):
         x_tr, y_tr, x_te, y_te = load_mode(out_dir, mode)
+        if clean_idx is not None:
+            x_te, y_te = x_te[clean_idx], y_te[clean_idx]
         assert not np.isnan(x_tr).any() and not np.isinf(x_tr).any(), f"NaN/Inf in {mode} train"
         assert not np.isnan(x_te).any() and not np.isinf(x_te).any(), f"NaN/Inf in {mode} test"
 

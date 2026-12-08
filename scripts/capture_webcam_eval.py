@@ -31,7 +31,9 @@ def main() -> None:
     eval_dir = PROJECT_ROOT / "data" / "webcam_eval"
     counts = _count_images(eval_dir, names)
 
-    cap = cv2.VideoCapture(0)
+    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(0)
+    if not cap.isOpened():
+        cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         raise RuntimeError("Could not open webcam (index 0).")
 

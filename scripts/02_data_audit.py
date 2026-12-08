@@ -22,22 +22,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.data.dataset import RafDbArrowDataset
-from src.data.preprocess import build_transform
+from src.data.preprocess import POPCOUNT_LUT, build_transform, compute_dhash
 from src.model_loader import load_backbone
-
-
-_POPCOUNT_LUT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
-
-
-def compute_dhash(img_rgb: Image.Image) -> int:
-    """Compute a 64-bit difference hash (9x8 grayscale) for an RGB image."""
-    gray = np.asarray(img_rgb.convert("L").resize((9, 8), Image.Resampling.BILINEAR), dtype=np.uint8)
-    diff = gray[:, 1:] > gray[:, :-1]
-    bits = diff.flatten()
-    val = 0
-    for b in bits:
-        val = (val << 1) | int(b)
-    return val
 
 
 def scan_split(ds: RafDbArrowDataset) -> dict[str, Any]:
@@ -102,8 +88,8 @@ def count_near_duplicates(
     for start in range(0, n_a, chunk_size):
         end = min(start + chunk_size, n_a)
         chunk = a_bytes[start:end, None, :]  # (C, 1, 8)
-        d_same = _POPCOUNT_LUT[np.bitwise_xor(chunk, b_bytes[None, :, :])].sum(axis=2)
-        d_flip = _POPCOUNT_LUT[np.bitwise_xor(chunk, bf_bytes[None, :, :])].sum(axis=2)
+        d_same = POPCOUNT_LUT[np.bitwise_xor(chunk, b_bytes[None, :, :])].sum(axis=2)
+        d_flip = POPCOUNT_LUT[np.bitwise_xor(chunk, bf_bytes[None, :, :])].sum(axis=2)
         if same_split:
             rows = np.arange(start, end)[:, None]
             cols = np.arange(len(h_b))[None, :]

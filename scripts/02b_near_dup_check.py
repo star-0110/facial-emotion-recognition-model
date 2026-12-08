@@ -16,18 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.data.dataset import RafDbArrowDataset
-
-_POPCOUNT_LUT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
-
-
-def compute_dhash(img_rgb: Image.Image) -> int:
-    """Compute a 64-bit difference hash (9x8 grayscale)."""
-    gray = np.asarray(img_rgb.convert("L").resize((9, 8), Image.Resampling.BILINEAR), dtype=np.uint8)
-    diff = gray[:, 1:] > gray[:, :-1]
-    val = 0
-    for b in diff.flatten():
-        val = (val << 1) | int(b)
-    return val
+from src.data.preprocess import POPCOUNT_LUT, compute_dhash
 
 
 def hash_split(ds: RafDbArrowDataset) -> tuple[np.ndarray, np.ndarray]:
@@ -51,16 +40,8 @@ def main() -> None:
     train_ds = RafDbArrowDataset(ds_dir, "train", label_map)
     test_ds = RafDbArrowDataset(ds_dir, "test", label_map)
 
-    tr_o, _ = hash_split(train_ds)
+    tr_o, tr_f = hash_split(train_ds)
     te_o, te_f = hash_split(test_ds)
-    _, tr_f = hash_split(train_ds) if False else (tr_o, None)
-    # Recompute flip for train only (fast)
-    tr_f_list = []
-    for idx in range(len(train_ds)):
-        raw_bytes, _ = train_ds.get_raw_bytes_and_label(idx)
-        img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
-        tr_f_list.append(compute_dhash(img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)))
-    tr_f = np.array(tr_f_list, dtype=np.uint64)
 
     def count_within(h_a: np.ndarray, h_b: np.ndarray, same_split: bool, collect_top: int = 0):
         c0_s = c1_s = c2_s = 0
@@ -69,7 +50,7 @@ def main() -> None:
         best: list[tuple[int, int, int]] = []
         for start in range(0, len(h_a), 512):
             end = min(start + 512, len(h_a))
-            d = _POPCOUNT_LUT[np.bitwise_xor(a_b[start:end, None, :], b_b[None, :, :])].sum(axis=2)
+            d = POPCOUNT_LUT[np.bitwise_xor(a_b[start:end, None, :], b_b[None, :, :])].sum(axis=2)
             if same_split:
                 rows = np.arange(start, end)[:, None]
                 cols = np.arange(len(h_b))[None, :]

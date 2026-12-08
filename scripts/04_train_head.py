@@ -16,27 +16,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.model_loader import resolve_device
+from src.model_loader import build_head, resolve_device
 
 
 def l2_normalize(x: np.ndarray) -> np.ndarray:
     """L2-normalize embedding rows."""
     return x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-12)
-
-
-def build_head(arch: str, in_dim: int = 1024, hidden_dim: int = 256, num_classes: int = 7) -> nn.Module:
-    """Build either a linear probe or a small MLP classifier head."""
-    if arch == "linear":
-        return nn.Linear(in_dim, num_classes)
-    if arch == "mlp":
-        return nn.Sequential(
-            nn.LayerNorm(in_dim),
-            nn.Linear(in_dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(0.3),
-            nn.Linear(hidden_dim, num_classes),
-        )
-    raise ValueError(f"Unknown head arch: {arch!r}")
 
 
 def train_one_head(
@@ -54,7 +39,10 @@ def train_one_head(
     """Train a head with class-weighted CrossEntropyLoss and early stopping on val macro-F1."""
     torch.manual_seed(seed)
     model = build_head(arch).to(device)
-    criterion = nn.CrossEntropyLoss(weight=torch.tensor(class_weights, dtype=torch.float32, device=device))
+    criterion = nn.CrossEntropyLoss(
+        weight=torch.tensor(class_weights, dtype=torch.float32, device=device),
+        label_smoothing=0.1,
+    )
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-2)
 
     tr_loader = DataLoader(
@@ -115,9 +103,11 @@ def eval_predictions(y_true: np.ndarray, y_pred: np.ndarray, label_ids: list[int
 
 
 def main() -> None:
-    """Train linear probe and MLP head on harmonized (and optionally FER2013) embeddings."""
+    """Train linear probe and MLP head on harmonized (and optionally FER2013/AffectNet) embeddings."""
     parser = argparse.ArgumentParser(description="Train classifier heads on saved embeddings.")
+    parser.add_argument("--mode", default="harmonized", help="Embeddings subfolder under outputs/embeddings/.")
     parser.add_argument("--include-fer2013", action="store_true", help="Include outputs/embeddings/fer2013/ in training.")
+    parser.add_argument("--include-affectnet", action="store_true", help="Include outputs/embeddings/affectnet/ in training.")
     args = parser.parse_args()
 
     cfg = yaml.safe_load((PROJECT_ROOT / "configs/config.yaml").read_text(encoding="utf-8"))
@@ -133,7 +123,7 @@ def main() -> None:
     dedup_idx = np.array(json.loads((out_dir / "train_dedup_indices.json").read_text(encoding="utf-8")), dtype=np.int64)
     test_clean_idx = np.array(json.loads((out_dir / "test_clean_indices.json").read_text(encoding="utf-8")), dtype=np.int64)
 
-    emb_dir = out_dir / "embeddings/harmonized"
+    emb_dir = out_dir / "embeddings" / args.mode
     x_tr_all = l2_normalize(np.load(emb_dir / "train_embeddings.npy").astype(np.float32))
     y_tr_all = np.load(emb_dir / "train_labels.npy").astype(np.int64)
     x_te_all = l2_normalize(np.load(emb_dir / "test_embeddings.npy").astype(np.float32))
@@ -159,14 +149,30 @@ def main() -> None:
         x_fer = l2_normalize(np.load(fer_dir / "train_embeddings.npy").astype(np.float32))
         y_fer = np.load(fer_dir / "train_labels.npy").astype(np.int64)
         fer_tr, fer_va = next(splitter.split(x_fer, y_fer))
-        x_tr = np.concatenate([x_tr, x_fer[fer_tr]], axis=0)
-        y_tr = np.concatenate([y_tr, y_fer[fer_tr]], axis=0)
+        dup_path = out_dir / "fer_dup_indices.json"
+        dup_set = set(json.loads(dup_path.read_text(encoding="utf-8"))) if dup_path.exists() else set()
+        fer_tr_clean = np.array([int(i) for i in fer_tr if int(i) not in dup_set], dtype=np.int64)
+        x_tr = np.concatenate([x_tr, x_fer[fer_tr_clean]], axis=0)
+        y_tr = np.concatenate([y_tr, y_fer[fer_tr_clean]], axis=0)
         x_va = np.concatenate([x_va, x_fer[fer_va]], axis=0)
         y_va = np.concatenate([y_va, y_fer[fer_va]], axis=0)
-        print(f"Combined RAF-DB + FER2013 -> train={len(x_tr)}, val={len(x_va)}")
+
+    if args.include_affectnet:
+        aff_dir = out_dir / "embeddings/affectnet"
+        x_aff = l2_normalize(np.load(aff_dir / "train_embeddings.npy").astype(np.float32))
+        y_aff = np.load(aff_dir / "train_labels.npy").astype(np.int64)
+        aff_dup_path = out_dir / "affectnet_dup_indices.json"
+        aff_dup = set(json.loads(aff_dup_path.read_text(encoding="utf-8"))) if aff_dup_path.exists() else set()
+        aff_keep = np.array([i for i in range(len(x_aff)) if i not in aff_dup], dtype=np.int64)
+        x_tr = np.concatenate([x_tr, x_aff[aff_keep]], axis=0)
+        y_tr = np.concatenate([y_tr, y_aff[aff_keep]], axis=0)
+
+    if args.include_fer2013 or args.include_affectnet:
+        print(f"Combined embeddings -> train={len(x_tr)}, val={len(x_va)}")
 
     counts = np.bincount(y_tr, minlength=len(names))
-    class_weights = (len(y_tr) / (len(names) * np.maximum(counts, 1))).astype(np.float32)
+    class_weights = (1.0 / np.sqrt(np.maximum(counts, 1))).astype(np.float32)
+    class_weights = class_weights / class_weights.mean()
 
     device = resolve_device(cfg.get("device", "cuda"))
     print(f"Training on {device} | train={len(x_tr)}, val={len(x_va)}, test_clean={len(test_clean_idx)}")
@@ -207,6 +213,7 @@ def main() -> None:
         "arch": best_arch,
         "in_dim": 1024,
         "hidden_dim": 256,
+        "dropout": 0.3,
         "num_classes": len(names),
         "l2_normalize": True,
         "class_names": names,

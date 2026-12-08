@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
 import numpy as np
@@ -8,7 +9,16 @@ import torch
 import yaml
 
 from app.live_fer import update_tracks
-from src.data.preprocess import build_transform, crop_with_margin, harmonize
+from src.data.preprocess import (
+    align_face_eyes,
+    build_raw_post_transform,
+    build_transform,
+    crop_to_tensor,
+    crop_with_margin,
+    detect_faces_with_eyes,
+    harmonize,
+)
+from src.model_loader import build_head, get_logit_bias_vector, load_head, predict_probs_batch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +71,92 @@ class TestPipeline(unittest.TestCase):
         for _ in range(11):
             tracks = update_tracks(tracks, [], np.empty((0, 2)), max_missed=10)
         self.assertEqual(len(tracks), 0)
+
+    def test_head_roundtrip_and_legacy_ckpt(self) -> None:
+        torch.manual_seed(0)
+        head = build_head("mlp", in_dim=16, hidden_dim=8, num_classes=7, dropout=0.25)
+        head.eval()
+        x = torch.randn(3, 16)
+        with torch.inference_mode():
+            expected = head(x)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p_new = Path(tmp) / "new.pt"
+            torch.save({
+                "arch": "mlp",
+                "in_dim": 16,
+                "hidden_dim": 8,
+                "num_classes": 7,
+                "dropout": 0.25,
+                "state_dict": head.state_dict(),
+            }, p_new)
+            loaded, _ = load_head(p_new, torch.device("cpu"))
+            with torch.inference_mode():
+                self.assertTrue(torch.allclose(expected, loaded(x), atol=1e-6))
+
+            # Legacy checkpoint without 'dropout' key
+            p_old = Path(tmp) / "old.pt"
+            torch.save({
+                "arch": "mlp",
+                "in_dim": 16,
+                "hidden_dim": 8,
+                "num_classes": 7,
+                "state_dict": head.state_dict(),
+            }, p_old)
+            loaded_old, _ = load_head(p_old, torch.device("cpu"))
+            with torch.inference_mode():
+                self.assertTrue(torch.allclose(expected, loaded_old(x), atol=1e-6))
+
+    def test_inference_path_parity(self) -> None:
+        import importlib.util
+        import app.live_fer as live_mod
+        import scripts.eval_webcam as eval_mod
+
+        spec = importlib.util.spec_from_file_location("predict_img_mod", PROJECT_ROOT / "scripts/05_predict_image.py")
+        pred_mod = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(pred_mod)
+
+        self.assertIs(live_mod.crop_to_tensor, crop_to_tensor)
+        self.assertIs(eval_mod.crop_to_tensor, crop_to_tensor)
+        self.assertIs(pred_mod.crop_to_tensor, crop_to_tensor)
+        self.assertIs(live_mod.detect_faces_with_eyes, detect_faces_with_eyes)
+        self.assertIs(eval_mod.detect_faces_with_eyes, detect_faces_with_eyes)
+        self.assertIs(pred_mod.detect_faces_with_eyes, detect_faces_with_eyes)
+
+        torch.manual_seed(0)
+        backbone = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(3 * 224 * 224, 16))
+        backbone.eval()
+        head = build_head("mlp", in_dim=16, hidden_dim=8, num_classes=7, dropout=0.3)
+        head.eval()
+
+        post_tf = build_raw_post_transform(self.cfg)
+        margin = float(self.cfg["crop_margin"])
+        crop_fraction = float(self.cfg["harmonize_crop_fraction"])
+        logit_bias = get_logit_bias_vector(self.cfg, self.cfg["class_names"])
+
+        img = Image.new("RGB", (300, 300), color=(90, 140, 180))
+        box = (50, 50, 150, 150)
+
+        crop_shared = crop_to_tensor(img, box, post_tf, crop_margin=margin, crop_fraction=crop_fraction).unsqueeze(0)
+        crop_manual = post_tf(harmonize(crop_with_margin(img, box, margin=margin), crop_fraction=1.0)).unsqueeze(0)
+        self.assertTrue(torch.allclose(crop_shared, crop_manual, atol=1e-6))
+
+        eyes = (np.array([95.0, 105.0], dtype=np.float32), np.array([155.0, 115.0], dtype=np.float32))
+        crop_aligned = crop_to_tensor(img, box, post_tf, crop_margin=margin, crop_fraction=crop_fraction, eyes=eyes).unsqueeze(0)
+        crop_aligned_ref = post_tf(align_face_eyes(img, eyes[0], eyes[1])).unsqueeze(0)
+        self.assertEqual(tuple(crop_aligned.shape), (1, 3, 224, 224))
+        self.assertTrue(torch.allclose(crop_aligned, crop_aligned_ref, atol=1e-6))
+
+        p_shared = predict_probs_batch(backbone, head, crop_aligned, l2_norm=True, logit_bias=logit_bias)
+        p_manual = predict_probs_batch(backbone, head, crop_aligned_ref, l2_norm=True, logit_bias=logit_bias)
+        self.assertTrue(np.allclose(p_shared, p_manual, atol=1e-6))
+
+        # Per-class logit_bias shifts target probability upward
+        boosted = logit_bias.copy()
+        boosted[5] += 10.0  # sadness
+        p_boosted = predict_probs_batch(backbone, head, crop_aligned, l2_norm=True, logit_bias=boosted)
+        self.assertGreater(p_boosted[0, 5], p_shared[0, 5])
 
 
 if __name__ == "__main__":
