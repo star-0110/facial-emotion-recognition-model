@@ -137,14 +137,25 @@ class TestImbalanceStudyCLI(unittest.TestCase):
             )
 
             for run in runs:
+                self.assertEqual(run["evaluation_mode"], "cross_fitted_oof")
                 for section in ("before", "after"):
                     self.assertIn("macro_f1", run[section])
                     self.assertIn("excl_neutral_macro_f1", run[section])
                     self.assertIn("disgust_recall", run[section])
                     self.assertIn("fear_recall", run[section])
+                self.assertAlmostEqual(
+                    run["delta"]["macro_f1"],
+                    run["after"]["macro_f1"] - run["before"]["macro_f1"],
+                    places=12,
+                )
+                if run["postprocess"] == "none":
+                    self.assertAlmostEqual(run["delta"]["macro_f1"], 0.0, places=12)
                 if run["postprocess"] == "logit_bias":
-                    self.assertGreaterEqual(
-                        run["after"]["macro_f1"], run["before"]["macro_f1"]
+                    self.assertEqual(
+                        run["postprocess_params"]["adjustment"]["method"], "logit_bias"
+                    )
+                    self.assertEqual(
+                        len(run["postprocess_params"]["adjustment"]["bias_vector"]), 7
                     )
 
             self.assertIn("best_by_macro_f1", payload)

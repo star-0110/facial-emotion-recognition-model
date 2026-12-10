@@ -390,6 +390,118 @@ class TestUndersamplersAndZeroLeakageCV(unittest.TestCase):
         self.assertIn("sampler", pipe.named_steps)
         self.assertIn("classifier", pipe.named_steps)
 
+    def test_embedding_sampler_l2_normalization_matches_preprocess_geometry(self) -> None:
+        x, y = self._make_imbalanced_cv_dataset(seed=71)
+
+        # Standalone samplers keep l2_normalize=True default for direct L2 callers
+        self.assertTrue(EmbeddingMixupSampler().l2_normalize)
+        self.assertTrue(EmbeddingJitterSampler().l2_normalize)
+
+        # Under l2_std, transformed rows are NOT unit-norm; synthetic rows must NOT be forced to 1.0
+        cfg_l2_std = ImbalanceConfig(
+            model_name="logistic_regression",
+            preprocess="l2_std",
+            sampler="embedding_jitter",
+            seed=42,
+        )
+        pipe_l2_std = build_imbalance_pipeline(cfg_l2_std, y_train=y)
+        sampler_l2_std = pipe_l2_std.named_steps["sampler"]
+        self.assertFalse(sampler_l2_std.l2_normalize)
+
+        x_feat_std = pipe_l2_std[:-2].fit_transform(x, y)
+        real_norms_std = np.linalg.norm(x_feat_std, axis=1)
+        self.assertFalse(np.allclose(real_norms_std, 1.0, atol=1e-2))
+        x_res_std, _ = sampler_l2_std.fit_resample(x_feat_std, y)
+        synth_norms_std = np.linalg.norm(x_res_std[len(x) :], axis=1)
+        self.assertFalse(np.allclose(synth_norms_std, 1.0, atol=1e-2))
+
+        # All non-"l2" preprocess modes default to l2_normalize=False for embedding samplers
+        for preprocess, comps in (
+            ("raw", None),
+            ("l2_std", None),
+            ("pca", 4),
+            ("l2_pca", 4),
+            ("svd", 4),
+            ("l2_svd", 4),
+        ):
+            for sampler_name in ("embedding_mixup", "embedding_jitter"):
+                pipe = build_imbalance_pipeline(
+                    ImbalanceConfig(
+                        preprocess=preprocess,
+                        pca_components=comps,
+                        sampler=sampler_name,
+                        seed=42,
+                    ),
+                    y_train=y,
+                )
+                self.assertFalse(
+                    pipe.named_steps["sampler"].l2_normalize,
+                    msg=f"{preprocess} + {sampler_name} should default l2_normalize=False",
+                )
+
+        # Under preprocess="l2", synthetic rows DO stay on the unit sphere (norm == 1.0)
+        cfg_l2 = ImbalanceConfig(
+            model_name="logistic_regression",
+            preprocess="l2",
+            sampler="embedding_jitter",
+            seed=42,
+        )
+        pipe_l2 = build_imbalance_pipeline(cfg_l2, y_train=y)
+        sampler_l2 = pipe_l2.named_steps["sampler"]
+        self.assertTrue(sampler_l2.l2_normalize)
+        x_feat_l2 = pipe_l2[:-2].fit_transform(x, y)
+        x_res_l2, _ = sampler_l2.fit_resample(x_feat_l2, y)
+        synth_norms_l2 = np.linalg.norm(x_res_l2[len(x) :], axis=1)
+        np.testing.assert_allclose(synth_norms_l2, 1.0, atol=1e-5)
+
+        # Explicit sampler_params["l2_normalize"] overrides preprocess-based default
+        pipe_override = build_imbalance_pipeline(
+            cfg_l2_std,
+            y_train=y,
+            sampler_params={"l2_normalize": True},
+        )
+        self.assertTrue(pipe_override.named_steps["sampler"].l2_normalize)
+
+    def test_combined_oversampling_and_weighting_uses_pre_resampling_class_weights(self) -> None:
+        x, y = self._make_imbalanced_cv_dataset(seed=83)
+        expected_weights = compute_class_weights(y, strategy="effective_number", beta=0.99)
+
+        cfg_weighted = ImbalanceConfig(
+            model_name="logistic_regression",
+            preprocess="l2",
+            sampler="random_oversampler",
+            weighting="effective_number",
+            effective_beta=0.99,
+            seed=42,
+        )
+        pipe = build_imbalance_pipeline(cfg_weighted, y_train=y)
+        pipe.fit(x, y)
+
+        clf = pipe.named_steps["classifier"]
+        # After RandomOverSampler, class counts seen by estimator are balanced
+        self.assertEqual(len(set(clf.fit_class_counts_.values())), 1)
+        # Yet sample weights applied to estimator come from pre-resampling imbalanced y (NOT all 1s)
+        sw = clf.applied_sample_weights_
+        self.assertIsNotNone(sw)
+        self.assertFalse(np.allclose(sw, 1.0))
+        self.assertGreater(clf.applied_class_weights_[1], clf.applied_class_weights_[3])
+        for cls_id, expected_w in expected_weights.items():
+            self.assertAlmostEqual(clf.applied_class_weights_[cls_id], expected_w, places=12)
+
+        # End-to-end CV: oversampling + effective_number differs materially from oversampling alone
+        cfg_unweighted = ImbalanceConfig(
+            model_name="logistic_regression",
+            preprocess="l2",
+            sampler="random_oversampler",
+            weighting="unweighted",
+            seed=42,
+        )
+        res_weighted = run_imbalance_cv(x, y, config=cfg_weighted, n_splits=3)
+        res_unweighted = run_imbalance_cv(x, y, config=cfg_unweighted, n_splits=3)
+        self.assertFalse(
+            np.allclose(res_weighted["probabilities"], res_unweighted["probabilities"], atol=1e-4)
+        )
+
     def test_available_models_include_merged_model_suite_and_weighted_linear_svc(self) -> None:
         models = get_available_models()
         self.assertIn("logistic_regression", models)

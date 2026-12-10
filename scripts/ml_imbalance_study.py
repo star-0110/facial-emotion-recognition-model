@@ -13,8 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.ml.data import VALID_MODES, load_rafdb
-from src.ml import features as _ml_features
-from src.ml.features import VALID_PREPROCESS
+from src.ml.features import DIM_REDUCTION_PREPROCESS, VALID_PREPROCESS
 from src.ml.imbalance import (
     ImbalanceConfig,
     VALID_OVERSAMPLERS,
@@ -147,8 +146,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    dim_reduction_modes = getattr(_ml_features, "DIM_REDUCTION_PREPROCESS", ("l2_pca",))
-    if args.preprocess in dim_reduction_modes and (
+    if args.preprocess in DIM_REDUCTION_PREPROCESS and (
         args.pca_components is None or args.pca_components <= 0
     ):
         raise SystemExit(
@@ -215,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
             k_neighbors=args.k_neighbors,
             mixup_alpha=args.mixup_alpha,
             jitter_std=args.jitter_std,
-            l2_normalize_synthetic=not args.no_l2_normalize_synthetic,
+            l2_normalize_synthetic=False if args.no_l2_normalize_synthetic else None,
             seed=args.seed,
         )
         cv = run_imbalance_cv(
@@ -234,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
                 cv["probabilities"],
                 data.train_labels,
                 method=pp_method,
+                fold_indices=cv["fold_indices"],
                 tau=args.prior_tau,
             )
             pp_safe = pp_method.replace("+", "_")
@@ -249,12 +248,13 @@ def main(argv: list[str] | None = None) -> int:
                     "postprocess": pp_method,
                     "calibrator": pp_res["calibrator"],
                     "adjustment": pp_res["adjustment"],
+                    "evaluation_mode": pp_res["evaluation_mode"],
                     "before": pp_res["before"],
                     "after": pp_res["after"],
                     "delta": pp_res["delta"],
                     "before_log_loss": pp_res["before_log_loss"],
                     "after_log_loss": pp_res["after_log_loss"],
-                    "postprocess_params": pp_res["params"],
+                    "postprocess_params": pp_res["fitted_params"],
                     "fold_summaries": cv["fold_summaries"],
                 }
             )

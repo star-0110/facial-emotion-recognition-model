@@ -307,6 +307,49 @@ class TestBenchmarkCLI(unittest.TestCase):
             self.assertNotEqual(proc_bad_json.returncode, 0)
             self.assertIn("--params-json", proc_bad_json.stderr)
 
+            proc_typo_model = _run_benchmark_cli(
+                [
+                    "--project-root",
+                    str(root),
+                    "--models",
+                    "xgboost",
+                    "--params-json",
+                    json.dumps({"xgbost": {"n_estimators": 10}}),
+                ],
+                cwd=tmp,
+            )
+            self.assertNotEqual(proc_typo_model.returncode, 0)
+            self.assertIn("xgbost", proc_typo_model.stderr)
+
+            proc_mixed_typo = _run_benchmark_cli(
+                [
+                    "--project-root",
+                    str(root),
+                    "--models",
+                    "xgboost",
+                    "lightgbm",
+                    "--params-json",
+                    json.dumps({"xgboost": {"n_estimators": 10}, "lightgmb": {"num_leaves": 15}}),
+                ],
+                cwd=tmp,
+            )
+            self.assertNotEqual(proc_mixed_typo.returncode, 0)
+            self.assertIn("lightgmb", proc_mixed_typo.stderr)
+
+            proc_mixed_scalar = _run_benchmark_cli(
+                [
+                    "--project-root",
+                    str(root),
+                    "--models",
+                    "xgboost",
+                    "--params-json",
+                    json.dumps({"xgboost": {"n_estimators": 10}, "C": 1.0}),
+                ],
+                cwd=tmp,
+            )
+            self.assertNotEqual(proc_mixed_scalar.returncode, 0)
+            self.assertIn("C", proc_mixed_scalar.stderr)
+
     def test_family_filter_and_flat_params_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

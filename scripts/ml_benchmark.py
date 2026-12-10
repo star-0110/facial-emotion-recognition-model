@@ -62,9 +62,19 @@ def _parse_params_override(
         raise SystemExit(f"--params-json must be valid JSON: {exc}") from exc
     if not isinstance(parsed, dict):
         raise SystemExit("--params-json must be a JSON object")
-    if parsed and set(parsed.keys()).issubset(ALL_MODELS) and all(
-        isinstance(value, dict) for value in parsed.values()
-    ):
+    if any(isinstance(value, dict) for value in parsed.values()):
+        non_dict_keys = [key for key, value in parsed.items() if not isinstance(value, dict)]
+        if non_dict_keys:
+            raise SystemExit(
+                "--params-json mixes per-model objects with non-object values for keys: "
+                f"{non_dict_keys}"
+            )
+        unknown_models = [key for key in parsed if key not in ALL_MODELS]
+        if unknown_models:
+            raise SystemExit(
+                f"--params-json contains unknown model key(s): {unknown_models}; "
+                f"choose from {ALL_MODELS}"
+            )
         return {}, {key: dict(value) for key, value in parsed.items()}
     return dict(parsed), {}
 

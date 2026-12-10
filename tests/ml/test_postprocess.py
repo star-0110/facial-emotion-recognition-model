@@ -13,9 +13,11 @@ from src.ml.postprocess import (
     IsotonicCalibrator,
     LogitBiasOptimizer,
     PlattCalibrator,
+    PostprocessConfig,
     PostprocessPipeline,
     PriorLogitAdjuster,
     TemperatureScaler,
+    apply_logit_bias,
     evaluate_oof_postprocess,
     parse_postprocess_spec,
 )
@@ -184,6 +186,91 @@ class TestPriorAdjustmentAndLogitBias(unittest.TestCase):
         pipe = PostprocessPipeline("temperature+logit_bias").fit(oof_probs, oof_y)
         preds = pipe.predict(oof_probs)
         np.testing.assert_array_equal(preds, res["predictions"])
+        self.assertEqual(res["evaluation_mode"], "in_sample")
+
+    def test_logit_bias_shifts_monotonically_move_target_class_probabilities(self) -> None:
+        oof_probs, _ = _make_imbalanced_biased_oof(seed=51)
+        deltas = [-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0]
+
+        for target_cls in (1, 2, 4):
+            shifted_series = []
+            for delta in deltas:
+                bias = np.zeros(oof_probs.shape[1], dtype=np.float64)
+                bias[target_cls] = delta
+                shifted = apply_logit_bias(oof_probs, bias)
+                self.assertEqual(shifted.shape, oof_probs.shape)
+                self.assertTrue(np.all(np.isfinite(shifted)))
+                self.assertTrue(np.all(shifted >= 0.0))
+                np.testing.assert_allclose(shifted.sum(axis=1), 1.0, atol=1e-12)
+
+                opt = LogitBiasOptimizer()
+                opt.bias_ = bias
+                np.testing.assert_allclose(opt.transform_proba(oof_probs), shifted, atol=1e-12)
+                shifted_series.append(shifted[:, target_cls])
+
+            # Increasing target class bias strictly increases P(y=c) for every sample
+            for low, high in zip(shifted_series[:-1], shifted_series[1:]):
+                self.assertTrue(np.all(high > low))
+            # Decreasing target class bias strictly decreases P(y=c) for every sample
+            for high, low in zip(reversed(shifted_series[1:]), reversed(shifted_series[:-1])):
+                self.assertTrue(np.all(low < high))
+
+    def test_cross_fitted_oof_postprocess_prevents_target_fold_leakage(self) -> None:
+        oof_probs, oof_y = _make_imbalanced_biased_oof(seed=63)
+        # Build 3 stratified folds partitioning 0..N-1 cleanly
+        fold_lists: list[list[int]] = [[], [], []]
+        for cls in range(7):
+            cls_idx = np.flatnonzero(oof_y == cls)
+            for pos, sample_idx in enumerate(cls_idx):
+                fold_lists[pos % 3].append(int(sample_idx))
+
+        cfg = PostprocessConfig(bias_bounds=(-1.5, 1.5), bias_grid_size=13, bias_rounds=2)
+        res = evaluate_oof_postprocess(
+            oof_probs,
+            oof_y,
+            method="temperature+logit_bias",
+            config=cfg,
+            fold_indices=fold_lists,
+        )
+        self.assertEqual(res["evaluation_mode"], "cross_fitted_oof")
+        self.assertEqual(res["probabilities"].shape, oof_probs.shape)
+        self.assertTrue(np.all(np.isfinite(res["probabilities"])))
+        self.assertTrue(np.all(res["probabilities"] >= 0.0))
+        np.testing.assert_allclose(res["probabilities"].sum(axis=1), 1.0, atol=1e-6)
+        self.assertIn("fitted_params", res)
+        self.assertEqual(res["params"], res["fitted_params"])
+
+        # Zero target-fold leakage proof: corrupting labels strictly inside fold 0 must NOT
+        # affect fold 0's cross-fitted predictions (its post-processor is fit only on folds 1 & 2)
+        fold0 = np.asarray(fold_lists[0], dtype=np.int64)
+        perturbed_y = oof_y.copy()
+        perturbed_y[fold0] = (perturbed_y[fold0] + 1) % 7
+        res_perturbed = evaluate_oof_postprocess(
+            oof_probs,
+            perturbed_y,
+            method="temperature+logit_bias",
+            config=cfg,
+            fold_indices=fold_lists,
+        )
+        np.testing.assert_allclose(
+            res["probabilities"][fold0],
+            res_perturbed["probabilities"][fold0],
+            atol=1e-12,
+            rtol=1e-12,
+        )
+
+        # Invalid fold partitions are rejected cleanly
+        with self.assertRaisesRegex(ValueError, "at least 2 folds"):
+            evaluate_oof_postprocess(oof_probs, oof_y, method="temperature", fold_indices=[list(range(len(oof_y)))])
+        with self.assertRaisesRegex(ValueError, "partition"):
+            evaluate_oof_postprocess(oof_probs, oof_y, method="temperature", fold_indices=[fold_lists[0], fold_lists[1]])
+        with self.assertRaisesRegex(ValueError, "disjoint"):
+            evaluate_oof_postprocess(
+                oof_probs,
+                oof_y,
+                method="temperature",
+                fold_indices=[fold_lists[0], fold_lists[1], fold_lists[2] + [fold_lists[0][0]]],
+            )
 
 
 if __name__ == "__main__":

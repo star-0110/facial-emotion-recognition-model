@@ -129,6 +129,34 @@ def _validate_auxiliary_datasets(
     return validated
 
 
+def _stack_with_auxiliary(
+    x_train: np.ndarray,
+    y_train: np.ndarray,
+    auxiliary_datasets: Sequence[tuple[np.ndarray, np.ndarray]],
+) -> tuple[np.ndarray, np.ndarray]:
+    if not auxiliary_datasets:
+        return x_train, y_train
+    fit_x = np.vstack([x_train] + [aux_x for aux_x, _ in auxiliary_datasets])
+    fit_y = np.concatenate([y_train] + [aux_y for _, aux_y in auxiliary_datasets])
+    return fit_x, fit_y
+
+
+def _align_and_validate_probabilities(
+    raw_probs: np.ndarray,
+    classes: Sequence[int] | np.ndarray,
+    n_classes: int = len(LABELS),
+) -> np.ndarray:
+    aligned = np.zeros((raw_probs.shape[0], n_classes), dtype=np.float64)
+    for local_index, class_id in enumerate(classes):
+        aligned[:, int(class_id)] = raw_probs[:, local_index]
+
+    row_sums = aligned.sum(axis=1, keepdims=True)
+    if not np.all(np.isfinite(aligned)) or np.any(aligned < 0.0) or np.any(row_sums <= 0.0):
+        raise RuntimeError("Model produced an invalid probability row")
+    aligned /= row_sums
+    return aligned
+
+
 def _fit_predict_aligned(
     x_train: np.ndarray,
     y_train: np.ndarray,
@@ -137,25 +165,11 @@ def _fit_predict_aligned(
     auxiliary_datasets: Sequence[tuple[np.ndarray, np.ndarray]] = (),
 ) -> np.ndarray:
     pipeline = _make_pipeline(config)
-    if auxiliary_datasets:
-        fit_x = np.vstack([x_train] + [aux_x for aux_x, _ in auxiliary_datasets])
-        fit_y = np.concatenate([y_train] + [aux_y for _, aux_y in auxiliary_datasets])
-    else:
-        fit_x = x_train
-        fit_y = y_train
-
+    fit_x, fit_y = _stack_with_auxiliary(x_train, y_train, auxiliary_datasets)
     pipeline.fit(fit_x, fit_y)
     raw_probs = pipeline.predict_proba(x_val)
     classes = pipeline.named_steps["classifier"].classes_
-    aligned = np.zeros((x_val.shape[0], len(LABELS)), dtype=np.float64)
-    for local_index, class_id in enumerate(classes):
-        aligned[:, int(class_id)] = raw_probs[:, local_index]
-
-    row_sums = aligned.sum(axis=1, keepdims=True)
-    if not np.all(np.isfinite(aligned)) or np.any(aligned < 0) or np.any(row_sums <= 0):
-        raise RuntimeError("Model produced an invalid probability row")
-    aligned /= row_sums
-    return aligned
+    return _align_and_validate_probabilities(raw_probs, classes)
 
 
 def run_stratified_cv(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 import inspect
 from numbers import Real
@@ -18,9 +18,15 @@ from sklearn.model_selection import StratifiedKFold
 from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import Interval
 
-from . import models as _ml_models
-from .evaluation import LABELS, compute_metrics
+from .evaluation import (
+    LABELS,
+    _align_and_validate_probabilities,
+    _stack_with_auxiliary,
+    _validate_auxiliary_datasets,
+    compute_metrics,
+)
 from .features import build_feature_pipeline
+from .models import ALL_MODELS, build_model
 
 
 VALID_WEIGHTING_STRATEGIES = (
@@ -120,7 +126,61 @@ def _safe_l2_normalize(vectors: np.ndarray, fallback: np.ndarray | None = None) 
     return normalized
 
 
-class EmbeddingMixupSampler(BaseOverSampler):
+class _BaseEmbeddingSampler(BaseOverSampler):
+    """Shared resampling loop and optional L2 re-projection for embedding oversamplers."""
+
+    _parameter_constraints: dict = {
+        **BaseOverSampler._parameter_constraints,
+        "l2_normalize": ["boolean"],
+    }
+
+    def __init__(
+        self,
+        *,
+        sampling_strategy="auto",
+        l2_normalize: bool = True,
+        random_state=None,
+    ) -> None:
+        super().__init__(sampling_strategy=sampling_strategy)
+        self.l2_normalize = l2_normalize
+        self.random_state = random_state
+
+    def _generate_class_samples(
+        self,
+        class_x: np.ndarray,
+        n_to_gen: int,
+        rng: np.random.RandomState,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        raise NotImplementedError
+
+    def _fit_resample(self, X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        rng = check_random_state(self.random_state)
+        x_arr = np.asarray(X)
+        y_arr = np.asarray(y)
+
+        synth_x_parts: list[np.ndarray] = []
+        synth_y_parts: list[np.ndarray] = []
+
+        for class_label, n_samples in self.sampling_strategy_.items():
+            n_to_gen = int(n_samples)
+            if n_to_gen <= 0:
+                continue
+            class_x = x_arr[y_arr == class_label].astype(np.float64, copy=False)
+            synthetic, fallback = self._generate_class_samples(class_x, n_to_gen, rng)
+            if self.l2_normalize:
+                synthetic = _safe_l2_normalize(synthetic, fallback=fallback)
+            synth_x_parts.append(synthetic.astype(x_arr.dtype, copy=False))
+            synth_y_parts.append(np.full(n_to_gen, class_label, dtype=y_arr.dtype))
+
+        if not synth_x_parts:
+            return x_arr.copy(), y_arr.copy()
+        return (
+            np.vstack([x_arr, *synth_x_parts]),
+            np.concatenate([y_arr, *synth_y_parts]),
+        )
+
+
+class EmbeddingMixupSampler(_BaseEmbeddingSampler):
     """Intra-class convex-combination oversampler in embedding space.
 
     Generates synthetic embeddings ``lam * x_i + (1 - lam) * x_j`` with
@@ -129,9 +189,8 @@ class EmbeddingMixupSampler(BaseOverSampler):
     """
 
     _parameter_constraints: dict = {
-        **BaseOverSampler._parameter_constraints,
+        **_BaseEmbeddingSampler._parameter_constraints,
         "alpha": [Interval(Real, 0.0, None, closed="neither")],
-        "l2_normalize": ["boolean"],
     }
 
     def __init__(
@@ -142,53 +201,37 @@ class EmbeddingMixupSampler(BaseOverSampler):
         l2_normalize: bool = True,
         random_state=None,
     ) -> None:
-        super().__init__(sampling_strategy=sampling_strategy)
-        self.alpha = alpha
-        self.l2_normalize = l2_normalize
-        self.random_state = random_state
-
-    def _fit_resample(self, X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        rng = check_random_state(self.random_state)
-        x_arr = np.asarray(X)
-        y_arr = np.asarray(y)
-
-        synth_x_parts: list[np.ndarray] = []
-        synth_y_parts: list[np.ndarray] = []
-
-        for class_label, n_samples in self.sampling_strategy_.items():
-            n_to_gen = int(n_samples)
-            if n_to_gen <= 0:
-                continue
-            class_x = x_arr[y_arr == class_label].astype(np.float64, copy=False)
-            n_class = class_x.shape[0]
-            idx_a = rng.randint(0, n_class, size=n_to_gen)
-            if n_class >= 2:
-                offsets = rng.randint(1, n_class, size=n_to_gen)
-                idx_b = (idx_a + offsets) % n_class
-            else:
-                idx_b = idx_a
-            lam = rng.beta(self.alpha, self.alpha, size=(n_to_gen, 1))
-            mixed = lam * class_x[idx_a] + (1.0 - lam) * class_x[idx_b]
-            if self.l2_normalize:
-                mixed = _safe_l2_normalize(mixed, fallback=class_x[idx_a])
-            synth_x_parts.append(mixed.astype(x_arr.dtype, copy=False))
-            synth_y_parts.append(np.full(n_to_gen, class_label, dtype=y_arr.dtype))
-
-        if not synth_x_parts:
-            return x_arr.copy(), y_arr.copy()
-        return (
-            np.vstack([x_arr, *synth_x_parts]),
-            np.concatenate([y_arr, *synth_y_parts]),
+        super().__init__(
+            sampling_strategy=sampling_strategy,
+            l2_normalize=l2_normalize,
+            random_state=random_state,
         )
+        self.alpha = alpha
+
+    def _generate_class_samples(
+        self,
+        class_x: np.ndarray,
+        n_to_gen: int,
+        rng: np.random.RandomState,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        n_class = class_x.shape[0]
+        idx_a = rng.randint(0, n_class, size=n_to_gen)
+        if n_class >= 2:
+            offsets = rng.randint(1, n_class, size=n_to_gen)
+            idx_b = (idx_a + offsets) % n_class
+        else:
+            idx_b = idx_a
+        lam = rng.beta(self.alpha, self.alpha, size=(n_to_gen, 1))
+        mixed = lam * class_x[idx_a] + (1.0 - lam) * class_x[idx_b]
+        return mixed, class_x[idx_a]
 
 
-class EmbeddingJitterSampler(BaseOverSampler):
+class EmbeddingJitterSampler(_BaseEmbeddingSampler):
     """Minority-class replication plus isotropic Gaussian jitter in embedding space."""
 
     _parameter_constraints: dict = {
-        **BaseOverSampler._parameter_constraints,
+        **_BaseEmbeddingSampler._parameter_constraints,
         "noise_std": [Interval(Real, 0.0, None, closed="left")],
-        "l2_normalize": ["boolean"],
     }
 
     def __init__(
@@ -199,42 +242,27 @@ class EmbeddingJitterSampler(BaseOverSampler):
         l2_normalize: bool = True,
         random_state=None,
     ) -> None:
-        super().__init__(sampling_strategy=sampling_strategy)
-        self.noise_std = noise_std
-        self.l2_normalize = l2_normalize
-        self.random_state = random_state
-
-    def _fit_resample(self, X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        rng = check_random_state(self.random_state)
-        x_arr = np.asarray(X)
-        y_arr = np.asarray(y)
-
-        synth_x_parts: list[np.ndarray] = []
-        synth_y_parts: list[np.ndarray] = []
-
-        for class_label, n_samples in self.sampling_strategy_.items():
-            n_to_gen = int(n_samples)
-            if n_to_gen <= 0:
-                continue
-            class_x = x_arr[y_arr == class_label].astype(np.float64, copy=False)
-            idx = rng.randint(0, class_x.shape[0], size=n_to_gen)
-            base = class_x[idx]
-            if self.noise_std > 0.0:
-                noise = rng.normal(loc=0.0, scale=self.noise_std, size=base.shape)
-                jittered = base + noise
-            else:
-                jittered = base.copy()
-            if self.l2_normalize:
-                jittered = _safe_l2_normalize(jittered, fallback=base)
-            synth_x_parts.append(jittered.astype(x_arr.dtype, copy=False))
-            synth_y_parts.append(np.full(n_to_gen, class_label, dtype=y_arr.dtype))
-
-        if not synth_x_parts:
-            return x_arr.copy(), y_arr.copy()
-        return (
-            np.vstack([x_arr, *synth_x_parts]),
-            np.concatenate([y_arr, *synth_y_parts]),
+        super().__init__(
+            sampling_strategy=sampling_strategy,
+            l2_normalize=l2_normalize,
+            random_state=random_state,
         )
+        self.noise_std = noise_std
+
+    def _generate_class_samples(
+        self,
+        class_x: np.ndarray,
+        n_to_gen: int,
+        rng: np.random.RandomState,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        idx = rng.randint(0, class_x.shape[0], size=n_to_gen)
+        base = class_x[idx]
+        if self.noise_std > 0.0:
+            noise = rng.normal(loc=0.0, scale=self.noise_std, size=base.shape)
+            jittered = base + noise
+        else:
+            jittered = base.copy()
+        return jittered, base
 
 
 def _resolve_oversample_k(
@@ -274,6 +302,87 @@ def _resolve_enn_k(
     return min(k, n_samples - 1)
 
 
+@dataclass(frozen=True)
+class _SamplerBuildContext:
+    name: str
+    seed: int
+    k_neighbors: int | None
+    y_train: np.ndarray | None
+    mixup_alpha: float
+    jitter_std: float
+    l2_normalize: bool
+
+
+def _build_smote(ctx: _SamplerBuildContext) -> SMOTE:
+    eff_k = _resolve_oversample_k(ctx.name, ctx.k_neighbors, default_k=5, y_train=ctx.y_train)
+    return SMOTE(random_state=ctx.seed, k_neighbors=eff_k)
+
+
+def _build_borderline_smote(ctx: _SamplerBuildContext) -> BorderlineSMOTE:
+    eff_k = _resolve_oversample_k(ctx.name, ctx.k_neighbors, default_k=5, y_train=ctx.y_train)
+    m_neighbors = 10
+    if ctx.y_train is not None:
+        m_neighbors = min(10, max(1, int(np.asarray(ctx.y_train).size) - 1))
+    return BorderlineSMOTE(
+        random_state=ctx.seed,
+        k_neighbors=eff_k,
+        m_neighbors=m_neighbors,
+    )
+
+
+def _build_adasyn(ctx: _SamplerBuildContext) -> ADASYN:
+    eff_k = _resolve_oversample_k(ctx.name, ctx.k_neighbors, default_k=5, y_train=ctx.y_train)
+    return ADASYN(random_state=ctx.seed, n_neighbors=eff_k)
+
+
+def _build_enn(ctx: _SamplerBuildContext) -> EditedNearestNeighbours:
+    eff_k = _resolve_enn_k(ctx.k_neighbors, default_k=3, y_train=ctx.y_train)
+    return EditedNearestNeighbours(n_neighbors=eff_k)
+
+
+def _build_smote_tomek(ctx: _SamplerBuildContext) -> SMOTETomek:
+    eff_k = _resolve_oversample_k(ctx.name, ctx.k_neighbors, default_k=5, y_train=ctx.y_train)
+    return SMOTETomek(
+        random_state=ctx.seed,
+        smote=SMOTE(random_state=ctx.seed, k_neighbors=eff_k),
+        tomek=TomekLinks(),
+    )
+
+
+def _build_smote_enn(ctx: _SamplerBuildContext) -> SMOTEENN:
+    eff_k = _resolve_oversample_k(ctx.name, ctx.k_neighbors, default_k=5, y_train=ctx.y_train)
+    eff_enn_k = _resolve_enn_k(None, default_k=3, y_train=ctx.y_train)
+    return SMOTEENN(
+        random_state=ctx.seed,
+        smote=SMOTE(random_state=ctx.seed, k_neighbors=eff_k),
+        enn=EditedNearestNeighbours(n_neighbors=eff_enn_k),
+    )
+
+
+_SAMPLER_BUILDERS: dict[str, Callable[[_SamplerBuildContext], BaseSampler | None]] = {
+    "none": lambda ctx: None,
+    "random_oversampler": lambda ctx: RandomOverSampler(random_state=ctx.seed),
+    "smote": _build_smote,
+    "borderline_smote": _build_borderline_smote,
+    "adasyn": _build_adasyn,
+    "embedding_mixup": lambda ctx: EmbeddingMixupSampler(
+        alpha=ctx.mixup_alpha,
+        l2_normalize=ctx.l2_normalize,
+        random_state=ctx.seed,
+    ),
+    "embedding_jitter": lambda ctx: EmbeddingJitterSampler(
+        noise_std=ctx.jitter_std,
+        l2_normalize=ctx.l2_normalize,
+        random_state=ctx.seed,
+    ),
+    "random_undersampler": lambda ctx: RandomUnderSampler(random_state=ctx.seed),
+    "tomek_links": lambda ctx: TomekLinks(),
+    "enn": _build_enn,
+    "smote_tomek": _build_smote_tomek,
+    "smote_enn": _build_smote_enn,
+}
+
+
 def build_sampler(
     name: str,
     *,
@@ -285,82 +394,25 @@ def build_sampler(
     l2_normalize: bool = True,
 ) -> BaseSampler | None:
     """Build an imblearn-compatible sampler for strictly in-fold resampling."""
-    if name not in VALID_SAMPLERS:
+    builder = _SAMPLER_BUILDERS.get(name)
+    if builder is None:
         raise ValueError(f"Unknown sampler {name!r}; choose from {VALID_SAMPLERS}")
-    if name == "none":
-        return None
-    if name == "random_oversampler":
-        return RandomOverSampler(random_state=seed)
-    if name == "smote":
-        eff_k = _resolve_oversample_k(name, k_neighbors, default_k=5, y_train=y_train)
-        return SMOTE(random_state=seed, k_neighbors=eff_k)
-    if name == "borderline_smote":
-        eff_k = _resolve_oversample_k(name, k_neighbors, default_k=5, y_train=y_train)
-        m_neighbors = 10
-        if y_train is not None:
-            m_neighbors = min(10, max(1, int(np.asarray(y_train).size) - 1))
-        return BorderlineSMOTE(
-            random_state=seed,
-            k_neighbors=eff_k,
-            m_neighbors=m_neighbors,
-        )
-    if name == "adasyn":
-        eff_k = _resolve_oversample_k(name, k_neighbors, default_k=5, y_train=y_train)
-        return ADASYN(random_state=seed, n_neighbors=eff_k)
-    if name == "embedding_mixup":
-        return EmbeddingMixupSampler(
-            alpha=mixup_alpha,
+    return builder(
+        _SamplerBuildContext(
+            name=name,
+            seed=seed,
+            k_neighbors=k_neighbors,
+            y_train=y_train,
+            mixup_alpha=mixup_alpha,
+            jitter_std=jitter_std,
             l2_normalize=l2_normalize,
-            random_state=seed,
         )
-    if name == "embedding_jitter":
-        return EmbeddingJitterSampler(
-            noise_std=jitter_std,
-            l2_normalize=l2_normalize,
-            random_state=seed,
-        )
-    if name == "random_undersampler":
-        return RandomUnderSampler(random_state=seed)
-    if name == "tomek_links":
-        return TomekLinks()
-    if name == "enn":
-        eff_k = _resolve_enn_k(k_neighbors, default_k=3, y_train=y_train)
-        return EditedNearestNeighbours(n_neighbors=eff_k)
-    if name == "smote_tomek":
-        eff_k = _resolve_oversample_k(name, k_neighbors, default_k=5, y_train=y_train)
-        return SMOTETomek(
-            random_state=seed,
-            smote=SMOTE(random_state=seed, k_neighbors=eff_k),
-            tomek=TomekLinks(),
-        )
-    if name == "smote_enn":
-        eff_k = _resolve_oversample_k(name, k_neighbors, default_k=5, y_train=y_train)
-        eff_enn_k = _resolve_enn_k(None, default_k=3, y_train=y_train)
-        return SMOTEENN(
-            random_state=seed,
-            smote=SMOTE(random_state=seed, k_neighbors=eff_k),
-            enn=EditedNearestNeighbours(n_neighbors=eff_enn_k),
-        )
-    raise ValueError(f"Unknown sampler {name!r}; choose from {VALID_SAMPLERS}")
+    )
 
 
 def get_available_models() -> tuple[str, ...]:
-    """Return available model names from src.ml.models (compatible with Slice 1 and Slice 2)."""
-    all_models = getattr(_ml_models, "ALL_MODELS", None)
-    if all_models:
-        return tuple(all_models)
-    return tuple(getattr(_ml_models, "VALID_MODELS"))
-
-
-def _build_classifier(model_name: str, seed: int = 42):
-    """Build classifier using build_model (if present) or build_baseline_model."""
-    builder = getattr(_ml_models, "build_model", None)
-    if callable(builder):
-        try:
-            return builder(model_name, seed=seed)
-        except TypeError:
-            return builder(model_name, seed)
-    return _ml_models.build_baseline_model(model_name, seed)
+    """Return all registered model names."""
+    return ALL_MODELS
 
 
 def _supports_sample_weight(estimator: Any) -> bool:
@@ -393,7 +445,7 @@ def _validate_weighting_support(estimator: Any, model_name: str, weighting: str)
 
 
 class _InFoldWeightedClassifier(BaseEstimator, ClassifierMixin):
-    """Internal classifier adapter applying fold-local cost-sensitive weights after resampling."""
+    """Internal classifier adapter applying fold-local cost-sensitive weights."""
 
     def __init__(
         self,
@@ -401,11 +453,13 @@ class _InFoldWeightedClassifier(BaseEstimator, ClassifierMixin):
         weighting: str = "unweighted",
         effective_beta: float = 0.999,
         model_name: str = "",
+        class_weight_map: Mapping[int, float] | None = None,
     ) -> None:
         self.estimator = estimator
         self.weighting = weighting
         self.effective_beta = effective_beta
         self.model_name = model_name
+        self.class_weight_map = class_weight_map
 
     def fit(self, X: np.ndarray, y: np.ndarray):
         y_arr = np.asarray(y, dtype=np.int64)
@@ -415,19 +469,37 @@ class _InFoldWeightedClassifier(BaseEstimator, ClassifierMixin):
 
         est = clone(self.estimator)
         if self.weighting == "unweighted":
-            est.fit(X, y_arr)
-        elif _supports_sample_weight(est):
-            sw = compute_sample_weights(y_arr, strategy=self.weighting, beta=self.effective_beta)
-            est.fit(X, y_arr, sample_weight=sw)
-        elif _supports_class_weight(est):
-            cw = compute_class_weights(y_arr, strategy=self.weighting, beta=self.effective_beta)
-            est.set_params(class_weight=cw)
+            self.applied_class_weights_ = {int(c): 1.0 for c in classes}
+            self.applied_sample_weights_: np.ndarray | None = None
             est.fit(X, y_arr)
         else:
-            raise ValueError(
-                f"Model {self.model_name!r} ({type(est).__name__}) does not support "
-                "cost-sensitive weighting."
-            )
+            if self.class_weight_map is not None:
+                cw_lookup = {int(k): float(v) for k, v in self.class_weight_map.items()}
+                missing = [int(c) for c in classes if int(c) not in cw_lookup]
+                if missing:
+                    raise ValueError(
+                        f"Pre-computed class_weight_map is missing class labels {missing}"
+                    )
+                cw_present = {int(c): cw_lookup[int(c)] for c in classes}
+            else:
+                cw_present = compute_class_weights(
+                    y_arr, strategy=self.weighting, beta=self.effective_beta
+                )
+            self.applied_class_weights_ = cw_present
+
+            if _supports_sample_weight(est):
+                sw = np.array([cw_present[int(label)] for label in y_arr], dtype=np.float64)
+                self.applied_sample_weights_ = sw
+                est.fit(X, y_arr, sample_weight=sw)
+            elif _supports_class_weight(est):
+                self.applied_sample_weights_ = None
+                est.set_params(class_weight=cw_present)
+                est.fit(X, y_arr)
+            else:
+                raise ValueError(
+                    f"Model {self.model_name!r} ({type(est).__name__}) does not support "
+                    "cost-sensitive weighting."
+                )
         self.estimator_ = est
         self.classes_ = est.classes_
         return self
@@ -450,8 +522,26 @@ class ImbalanceConfig:
     k_neighbors: int | None = None
     mixup_alpha: float = 0.4
     jitter_std: float = 0.05
-    l2_normalize_synthetic: bool = True
+    l2_normalize_synthetic: bool | None = None
+    sampler_params: Mapping[str, Any] | None = None
     seed: int = 42
+
+    def __post_init__(self) -> None:
+        if self.sampler_params is not None:
+            if not isinstance(self.sampler_params, Mapping):
+                raise TypeError("sampler_params must be a mapping or None")
+            object.__setattr__(self, "sampler_params", dict(self.sampler_params))
+
+
+def _resolve_synthetic_l2_normalize(
+    config: ImbalanceConfig,
+    merged_sampler_params: Mapping[str, Any],
+) -> bool:
+    if "l2_normalize" in merged_sampler_params:
+        return bool(merged_sampler_params["l2_normalize"])
+    if config.l2_normalize_synthetic is not None:
+        return bool(config.l2_normalize_synthetic)
+    return config.preprocess == "l2"
 
 
 def build_imbalance_pipeline(
@@ -459,6 +549,8 @@ def build_imbalance_pipeline(
     *,
     y_train: np.ndarray | None = None,
     fold_seed: int | None = None,
+    sampler_params: Mapping[str, Any] | None = None,
+    class_weight_map: Mapping[int, float] | None = None,
 ) -> ImbPipeline:
     """Build an imblearn Pipeline executing features, optional sampler, and weighted classifier."""
     if config.weighting not in VALID_WEIGHTING_STRATEGIES:
@@ -473,24 +565,43 @@ def build_imbalance_pipeline(
     if config.sampler not in VALID_SAMPLERS:
         raise ValueError(f"Unknown sampler {config.sampler!r}; choose from {VALID_SAMPLERS}")
 
+    merged_sampler_params: dict[str, Any] = {}
+    if config.sampler_params is not None:
+        merged_sampler_params.update(config.sampler_params)
+    if sampler_params is not None:
+        if not isinstance(sampler_params, Mapping):
+            raise TypeError("sampler_params must be a mapping or None")
+        merged_sampler_params.update(sampler_params)
+
     effective_seed = config.seed if fold_seed is None else fold_seed
-    try:
-        feature_pipeline = build_feature_pipeline(
-            config.preprocess, config.pca_components, seed=effective_seed
-        )
-    except TypeError:
-        feature_pipeline = build_feature_pipeline(config.preprocess, config.pca_components)
+    feature_pipeline = build_feature_pipeline(
+        config.preprocess, config.pca_components, seed=effective_seed
+    )
+    l2_normalize = _resolve_synthetic_l2_normalize(config, merged_sampler_params)
     sampler = build_sampler(
         config.sampler,
         seed=effective_seed,
-        k_neighbors=config.k_neighbors,
+        k_neighbors=merged_sampler_params.get("k_neighbors", config.k_neighbors),
         y_train=y_train,
-        mixup_alpha=config.mixup_alpha,
-        jitter_std=config.jitter_std,
-        l2_normalize=config.l2_normalize_synthetic,
+        mixup_alpha=merged_sampler_params.get(
+            "alpha", merged_sampler_params.get("mixup_alpha", config.mixup_alpha)
+        ),
+        jitter_std=merged_sampler_params.get(
+            "noise_std", merged_sampler_params.get("jitter_std", config.jitter_std)
+        ),
+        l2_normalize=l2_normalize,
     )
-    base_estimator = _build_classifier(config.model_name, seed=effective_seed)
+    base_estimator = build_model(config.model_name, seed=effective_seed)
     _validate_weighting_support(base_estimator, config.model_name, config.weighting)
+
+    resolved_class_weights: dict[int, float] | None = None
+    if config.weighting != "unweighted":
+        if class_weight_map is not None:
+            resolved_class_weights = {int(k): float(v) for k, v in class_weight_map.items()}
+        elif y_train is not None:
+            resolved_class_weights = compute_class_weights(
+                y_train, strategy=config.weighting, beta=config.effective_beta
+            )
 
     steps: list[tuple[str, Any]] = list(feature_pipeline.steps)
     if sampler is not None:
@@ -503,32 +614,11 @@ def build_imbalance_pipeline(
                 weighting=config.weighting,
                 effective_beta=config.effective_beta,
                 model_name=config.model_name,
+                class_weight_map=resolved_class_weights,
             ),
         )
     )
     return ImbPipeline(steps)
-
-
-def _validate_auxiliary_datasets(
-    auxiliary_datasets: Sequence[tuple[np.ndarray, np.ndarray]],
-    expected_dim: int,
-) -> list[tuple[np.ndarray, np.ndarray]]:
-    validated: list[tuple[np.ndarray, np.ndarray]] = []
-    for idx, pair in enumerate(auxiliary_datasets):
-        if len(pair) != 2:
-            raise ValueError(f"Auxiliary dataset #{idx} must be an (embeddings, labels) pair")
-        aux_x = np.asarray(pair[0], dtype=np.float32)
-        aux_y = np.asarray(pair[1], dtype=np.int64)
-        if aux_x.ndim != 2 or aux_y.ndim != 1 or aux_x.shape[0] != aux_y.shape[0]:
-            raise ValueError(
-                f"Auxiliary dataset #{idx} embeddings and labels must be aligned 2D/1D arrays"
-            )
-        if aux_x.shape[1] != expected_dim:
-            raise ValueError(
-                f"Auxiliary dataset #{idx} feature dimension {aux_x.shape[1]} != {expected_dim}"
-            )
-        validated.append((aux_x, aux_y))
-    return validated
 
 
 def run_imbalance_cv(
@@ -558,32 +648,28 @@ def run_imbalance_cv(
         x_val = x_arr[val_idx]
         y_val = y_arr[val_idx]
 
-        if validated_aux:
-            fit_x = np.vstack([x_train] + [aux_x for aux_x, _ in validated_aux])
-            fit_y = np.concatenate([y_train] + [aux_y for _, aux_y in validated_aux])
-        else:
-            fit_x = x_train
-            fit_y = y_train
+        fit_x, fit_y = _stack_with_auxiliary(x_train, y_train, validated_aux)
+        fold_class_weights = (
+            compute_class_weights(
+                fit_y, strategy=config.weighting, beta=config.effective_beta
+            )
+            if config.weighting != "unweighted"
+            else None
+        )
 
         pipeline = build_imbalance_pipeline(
             config,
             y_train=fit_y,
             fold_seed=config.seed + fold_idx,
+            class_weight_map=fold_class_weights,
         )
         pipeline.fit(fit_x, fit_y)
 
         raw_probs = pipeline.predict_proba(x_val)
         classifier_step = pipeline.named_steps["classifier"]
-        classes = classifier_step.classes_
-        aligned = np.zeros((x_val.shape[0], len(LABELS)), dtype=np.float64)
-        for local_index, class_id in enumerate(classes):
-            aligned[:, int(class_id)] = raw_probs[:, local_index]
-
-        row_sums = aligned.sum(axis=1, keepdims=True)
-        if not np.all(np.isfinite(aligned)) or np.any(aligned < 0.0) or np.any(row_sums <= 0):
-            raise RuntimeError("Model produced an invalid probability row")
-        aligned /= row_sums
-        probabilities[val_idx] = aligned
+        probabilities[val_idx] = _align_and_validate_probabilities(
+            raw_probs, classifier_step.classes_
+        )
 
         val_classes, val_counts = np.unique(y_val, return_counts=True)
         fold_indices.append(val_idx.tolist())

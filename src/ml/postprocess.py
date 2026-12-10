@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -16,6 +17,33 @@ from .evaluation import LABELS, compute_metrics
 
 VALID_CALIBRATORS = ("none", "temperature", "platt", "isotonic")
 VALID_ADJUSTMENTS = ("none", "prior_adjustment", "logit_bias")
+
+
+@dataclass(frozen=True)
+class PostprocessConfig:
+    """Hyperparameter bundle for OOF post-processing stages."""
+
+    tau: float | None = None
+    bias_bounds: tuple[float, float] = (-2.0, 2.0)
+    bias_grid_size: int = 21
+    bias_rounds: int = 3
+
+
+def _resolve_postprocess_config(
+    config: PostprocessConfig | None,
+    *,
+    tau: float | None,
+    bias_bounds: tuple[float, float] | None,
+    bias_grid_size: int | None,
+    bias_rounds: int | None,
+) -> PostprocessConfig:
+    base = config if config is not None else PostprocessConfig()
+    return PostprocessConfig(
+        tau=base.tau if tau is None else tau,
+        bias_bounds=base.bias_bounds if bias_bounds is None else bias_bounds,
+        bias_grid_size=base.bias_grid_size if bias_grid_size is None else bias_grid_size,
+        bias_rounds=base.bias_rounds if bias_rounds is None else bias_rounds,
+    )
 
 
 def _fast_macro_f1(y_true: np.ndarray, y_pred: np.ndarray, n_classes: int) -> float:
@@ -51,6 +79,32 @@ def _validate_labels(y: np.ndarray, n_samples: int, n_classes: int) -> np.ndarra
     return arr
 
 
+def _validate_fold_indices(
+    fold_indices: Sequence[Sequence[int]],
+    n_samples: int,
+) -> list[np.ndarray]:
+    if len(fold_indices) < 2:
+        raise ValueError("fold_indices must contain at least 2 folds for cross-fitting")
+    folds: list[np.ndarray] = []
+    seen = np.zeros(n_samples, dtype=bool)
+    for fold_idx, raw_indices in enumerate(fold_indices):
+        idx_arr = np.asarray(raw_indices)
+        if idx_arr.ndim != 1 or idx_arr.size == 0:
+            raise ValueError(f"Fold #{fold_idx} indices must be a non-empty 1D sequence")
+        if idx_arr.dtype == bool or not np.issubdtype(idx_arr.dtype, np.integer):
+            raise ValueError(f"Fold #{fold_idx} indices must be integers")
+        idx_int = idx_arr.astype(np.int64, copy=False)
+        if np.any(idx_int < 0) or np.any(idx_int >= n_samples):
+            raise ValueError(f"Fold #{fold_idx} contains out-of-range indices for N={n_samples}")
+        if np.unique(idx_int).size != idx_int.size or np.any(seen[idx_int]):
+            raise ValueError("fold_indices must contain disjoint indices without duplicates")
+        seen[idx_int] = True
+        folds.append(idx_int)
+    if not np.all(seen):
+        raise ValueError(f"fold_indices must partition all indices 0..{n_samples - 1}")
+    return folds
+
+
 def _probs_to_log_probs(probs: np.ndarray, eps: float = 1e-12) -> np.ndarray:
     return np.log(np.clip(probs, eps, 1.0))
 
@@ -59,6 +113,34 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
     shifted = logits - np.max(logits, axis=1, keepdims=True)
     exps = np.exp(shifted)
     return exps / np.sum(exps, axis=1, keepdims=True)
+
+
+def _shift_log_probs(
+    probs: np.ndarray,
+    bias: np.ndarray,
+    *,
+    eps: float = 1e-12,
+) -> np.ndarray:
+    validated = _validate_probs(probs)
+    bias_arr = np.asarray(bias, dtype=np.float64)
+    if bias_arr.ndim != 1 or bias_arr.shape[0] != validated.shape[1]:
+        raise ValueError(
+            f"Expected {validated.shape[1]} bias entries to match probability columns; "
+            f"got shape {bias_arr.shape}"
+        )
+    if not np.all(np.isfinite(bias_arr)):
+        raise ValueError("Bias vector must contain only finite values")
+    return _probs_to_log_probs(validated, eps=eps) + bias_arr[None, :]
+
+
+def apply_logit_bias(
+    probs: np.ndarray,
+    bias: np.ndarray,
+    *,
+    eps: float = 1e-12,
+) -> np.ndarray:
+    """Apply an additive per-class logit bias to probabilities and re-normalize via softmax."""
+    return _softmax(_shift_log_probs(probs, bias, eps=eps))
 
 
 def parse_postprocess_spec(spec: str) -> tuple[str, str]:
@@ -162,7 +244,11 @@ class PlattCalibrator:
         for local_idx, cls in enumerate(self.model_.classes_):
             aligned[:, int(cls)] = raw[:, local_idx]
         row_sums = aligned.sum(axis=1, keepdims=True)
-        aligned = np.where(row_sums > 0.0, aligned / np.where(row_sums > 0.0, row_sums, 1.0), 1.0 / self.n_classes_)
+        aligned = np.where(
+            row_sums > 0.0,
+            aligned / np.where(row_sums > 0.0, row_sums, 1.0),
+            1.0 / self.n_classes_,
+        )
         return aligned
 
     def to_dict(self) -> dict[str, Any]:
@@ -232,6 +318,12 @@ class PriorLogitAdjuster:
         self.tau_: float = 0.0
         self.priors_: np.ndarray | None = None
 
+    def _effective_bias(self) -> np.ndarray:
+        if self.priors_ is None:
+            raise RuntimeError("PriorLogitAdjuster must be fit before calling transform")
+        log_priors = np.log(np.clip(self.priors_, self.eps, 1.0))
+        return -self.tau_ * log_priors
+
     def fit(self, oof_probs: np.ndarray, y_true: np.ndarray) -> PriorLogitAdjuster:
         probs = _validate_probs(oof_probs)
         n_classes = probs.shape[1]
@@ -266,19 +358,10 @@ class PriorLogitAdjuster:
         return self
 
     def transform_logits(self, probs: np.ndarray) -> np.ndarray:
-        if self.priors_ is None:
-            raise RuntimeError("PriorLogitAdjuster must be fit before calling transform")
-        validated = _validate_probs(probs)
-        if validated.shape[1] != self.priors_.shape[0]:
-            raise ValueError(
-                f"Expected {self.priors_.shape[0]} probability columns; got {validated.shape[1]}"
-            )
-        log_probs = _probs_to_log_probs(validated, eps=self.eps)
-        log_priors = np.log(np.clip(self.priors_, self.eps, 1.0))
-        return log_probs - self.tau_ * log_priors[None, :]
+        return _shift_log_probs(probs, self._effective_bias(), eps=self.eps)
 
     def transform_proba(self, probs: np.ndarray) -> np.ndarray:
-        return _softmax(self.transform_logits(probs))
+        return apply_logit_bias(probs, self._effective_bias(), eps=self.eps)
 
     def predict(self, probs: np.ndarray) -> np.ndarray:
         return np.argmax(self.transform_logits(probs), axis=1).astype(np.int64)
@@ -360,15 +443,12 @@ class LogitBiasOptimizer:
     def transform_logits(self, probs: np.ndarray) -> np.ndarray:
         if self.bias_ is None:
             raise RuntimeError("LogitBiasOptimizer must be fit before calling transform")
-        validated = _validate_probs(probs)
-        if validated.shape[1] != self.bias_.shape[0]:
-            raise ValueError(
-                f"Expected {self.bias_.shape[0]} probability columns; got {validated.shape[1]}"
-            )
-        return _probs_to_log_probs(validated, eps=self.eps) + self.bias_[None, :]
+        return _shift_log_probs(probs, self.bias_, eps=self.eps)
 
     def transform_proba(self, probs: np.ndarray) -> np.ndarray:
-        return _softmax(self.transform_logits(probs))
+        if self.bias_ is None:
+            raise RuntimeError("LogitBiasOptimizer must be fit before calling transform")
+        return apply_logit_bias(probs, self.bias_, eps=self.eps)
 
     def predict(self, probs: np.ndarray) -> np.ndarray:
         return np.argmax(self.transform_logits(probs), axis=1).astype(np.int64)
@@ -394,17 +474,25 @@ class PostprocessPipeline:
         self,
         method: str = "none",
         *,
+        config: PostprocessConfig | None = None,
         tau: float | None = None,
-        bias_bounds: tuple[float, float] = (-2.0, 2.0),
-        bias_grid_size: int = 21,
-        bias_rounds: int = 3,
+        bias_bounds: tuple[float, float] | None = None,
+        bias_grid_size: int | None = None,
+        bias_rounds: int | None = None,
     ) -> None:
         self.method = method
         self.calibrator_name, self.adjustment_name = parse_postprocess_spec(method)
-        self.tau = tau
-        self.bias_bounds = bias_bounds
-        self.bias_grid_size = bias_grid_size
-        self.bias_rounds = bias_rounds
+        self.config = _resolve_postprocess_config(
+            config,
+            tau=tau,
+            bias_bounds=bias_bounds,
+            bias_grid_size=bias_grid_size,
+            bias_rounds=bias_rounds,
+        )
+        self.tau = self.config.tau
+        self.bias_bounds = self.config.bias_bounds
+        self.bias_grid_size = self.config.bias_grid_size
+        self.bias_rounds = self.config.bias_rounds
         self.calibrator_: Any = None
         self.adjuster_: Any = None
 
@@ -471,31 +559,58 @@ def evaluate_oof_postprocess(
     y_true: np.ndarray,
     *,
     method: str = "none",
+    config: PostprocessConfig | None = None,
+    fold_indices: Sequence[Sequence[int]] | None = None,
     tau: float | None = None,
-    bias_bounds: tuple[float, float] = (-2.0, 2.0),
-    bias_grid_size: int = 21,
-    bias_rounds: int = 3,
+    bias_bounds: tuple[float, float] | None = None,
+    bias_grid_size: int | None = None,
+    bias_rounds: int | None = None,
 ) -> dict[str, Any]:
-    """Fit OOF post-processing strictly on OOF predictions and report before/after metrics."""
+    """Fit OOF post-processing and report before/after metrics.
+
+    When ``fold_indices`` is provided, performs nested out-of-fold cross-fitting so
+    every sample's ``after`` probability is predicted by a post-processor fit strictly
+    on complementary folds (eliminating in-sample post-processing overfitting).
+    """
     probs = _validate_probs(oof_probs)
     if probs.shape[1] != len(LABELS):
         raise ValueError(f"Expected {len(LABELS)} class probability columns; got {probs.shape[1]}")
     y = _validate_labels(y_true, probs.shape[0], probs.shape[1])
 
-    before_preds = np.argmax(probs, axis=1).astype(np.int64)
-    before_metrics = compute_metrics(y, before_preds)
-    before_ll = float(log_loss(y, probs, labels=list(LABELS)))
-
-    pipeline = PostprocessPipeline(
-        method=method,
+    resolved_config = _resolve_postprocess_config(
+        config,
         tau=tau,
         bias_bounds=bias_bounds,
         bias_grid_size=bias_grid_size,
         bias_rounds=bias_rounds,
-    ).fit(probs, y)
+    )
 
-    after_probs = pipeline.transform_proba(probs)
-    after_preds = pipeline.predict(probs)
+    before_preds = np.argmax(probs, axis=1).astype(np.int64)
+    before_metrics = compute_metrics(y, before_preds)
+    before_ll = float(log_loss(y, probs, labels=list(LABELS)))
+
+    if fold_indices is not None:
+        validated_folds = _validate_fold_indices(fold_indices, probs.shape[0])
+        after_probs = np.empty_like(probs, dtype=np.float64)
+        after_preds = np.empty(probs.shape[0], dtype=np.int64)
+        for val_idx in validated_folds:
+            train_mask = np.ones(probs.shape[0], dtype=bool)
+            train_mask[val_idx] = False
+            fold_pipeline = PostprocessPipeline(
+                method=method, config=resolved_config
+            ).fit(probs[train_mask], y[train_mask])
+            after_probs[val_idx] = fold_pipeline.transform_proba(probs[val_idx])
+            after_preds[val_idx] = fold_pipeline.predict(probs[val_idx])
+
+        # Fit final pipeline on full OOF strictly to report fitted parameters for downstream inference
+        pipeline = PostprocessPipeline(method=method, config=resolved_config).fit(probs, y)
+        evaluation_mode = "cross_fitted_oof"
+    else:
+        pipeline = PostprocessPipeline(method=method, config=resolved_config).fit(probs, y)
+        after_probs = pipeline.transform_proba(probs)
+        after_preds = pipeline.predict(probs)
+        evaluation_mode = "in_sample"
+
     after_metrics = compute_metrics(y, after_preds)
     after_ll = float(log_loss(y, after_probs, labels=list(LABELS)))
 
@@ -509,17 +624,20 @@ def evaluate_oof_postprocess(
             "accuracy",
         )
     }
+    fitted_params = pipeline.to_dict()
 
     return {
         "method": method,
         "calibrator": pipeline.calibrator_name,
         "adjustment": pipeline.adjustment_name,
+        "evaluation_mode": evaluation_mode,
         "before": before_metrics,
         "after": after_metrics,
         "delta": delta,
         "before_log_loss": before_ll,
         "after_log_loss": after_ll,
-        "params": pipeline.to_dict(),
+        "params": fitted_params,
+        "fitted_params": fitted_params,
         "probabilities": after_probs,
         "predictions": after_preds,
     }

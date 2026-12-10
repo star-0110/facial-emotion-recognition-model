@@ -18,15 +18,6 @@ from sklearn.svm import LinearSVC, SVC
 
 VALID_MODELS = ("logistic_regression", "shrinkage_lda")
 
-MODEL_FAMILIES: dict[str, tuple[str, ...]] = {
-    "linear": ("logistic_regression", "calibrated_linear_svc"),
-    "kernel": ("rbf_svm",),
-    "discriminant": ("shrinkage_lda",),
-    "instance_based": ("cosine_knn",),
-    "bagging_ensemble": ("extra_trees", "random_forest"),
-    "boosting_ensemble": ("lightgbm", "xgboost"),
-}
-
 _CALIBRATION_KEYS = frozenset({"cv", "method", "ensemble"})
 _LOGREG_SUPPORTS_ALPHA = "alpha" in inspect.signature(LogisticRegression.__init__).parameters
 
@@ -332,6 +323,16 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
     ),
 }
 
+def _build_model_families(
+    registry: Mapping[str, ModelSpec],
+) -> dict[str, tuple[str, ...]]:
+    grouped: dict[str, list[str]] = {}
+    for model_name, spec in registry.items():
+        grouped.setdefault(spec.family, []).append(model_name)
+    return {family: tuple(names) for family, names in grouped.items()}
+
+
+MODEL_FAMILIES: dict[str, tuple[str, ...]] = _build_model_families(MODEL_REGISTRY)
 ALL_MODELS: tuple[str, ...] = tuple(MODEL_REGISTRY.keys())
 
 
