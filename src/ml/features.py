@@ -16,7 +16,7 @@ def build_feature_pipeline(preprocess: str = "l2", pca_components: int | None = 
     if preprocess in ("l2_std", "l2_pca"):
         steps.append(("scale", StandardScaler()))
     if preprocess == "l2_pca":
-        if pca_components is None:
-            raise ValueError("pca_components is required for l2_pca preprocessing")
+        if pca_components is None or pca_components <= 0:
+            raise ValueError("pca_components must be a positive integer for l2_pca preprocessing")
         steps.append(("pca", PCA(n_components=pca_components, svd_solver="full")))
     return Pipeline(steps)

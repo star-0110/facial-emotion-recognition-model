@@ -33,8 +33,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.preprocess == "l2_pca" and args.pca_components is None:
-        raise SystemExit("--pca-components is required when --preprocess l2_pca")
+    if args.preprocess == "l2_pca" and (args.pca_components is None or args.pca_components <= 0):
+        raise SystemExit("--pca-components must be a positive integer when --preprocess l2_pca")
 
     project_root = args.project_root.resolve()
     output_path = (
@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.oof_output is not None
         else output_path.with_name(f"{output_path.stem}_oof_probs.npz")
     )
+    if oof_output_path.suffix != ".npz":
+        oof_output_path = oof_output_path.with_name(f"{oof_output_path.name}.npz")
 
     data = load_rafdb(
         mode=args.mode,

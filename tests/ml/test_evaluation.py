@@ -1,8 +1,10 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from sklearn.base import BaseEstimator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
@@ -96,6 +98,23 @@ class TestEvaluation(unittest.TestCase):
                 val_idx,
                 config=config,
             )
+
+    def test_non_finite_probabilities_raise_runtime_error(self) -> None:
+        class _NaNClassifier(BaseEstimator):
+            def fit(self, x, y):
+                self.classes_ = np.arange(7)
+                return self
+
+            def predict_proba(self, x):
+                return np.full((x.shape[0], 7), np.nan, dtype=np.float64)
+
+        rng = np.random.default_rng(3)
+        x = rng.normal(size=(35, 4)).astype(np.float32)
+        y = np.repeat(np.arange(7), 5)
+        config = EvalConfig(model_name="logistic_regression", preprocess="l2", seed=42)
+        with patch("src.ml.evaluation.build_baseline_model", return_value=_NaNClassifier()):
+            with self.assertRaisesRegex(RuntimeError, "invalid probability"):
+                run_stratified_cv(x, y, config=config)
 
 
 if __name__ == "__main__":

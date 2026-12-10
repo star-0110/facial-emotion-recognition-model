@@ -66,6 +66,7 @@ class TestIntegration(unittest.TestCase):
             )
 
             out_json = root / "outputs" / "ml" / "baseline_metrics.json"
+            out_npz_arg = root / "outputs" / "ml" / "baseline_oof"
             out_npz = root / "outputs" / "ml" / "baseline_oof.npz"
 
             # Execute directly without PYTHONPATH to verify standalone script invocation
@@ -84,7 +85,7 @@ class TestIntegration(unittest.TestCase):
                     "--output",
                     str(out_json),
                     "--oof-output",
-                    str(out_npz),
+                    str(out_npz_arg),
                 ],
                 cwd=tmp,
                 capture_output=True,
@@ -96,6 +97,10 @@ class TestIntegration(unittest.TestCase):
             self.assertTrue(out_npz.is_file())
 
             payload = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(
+                payload["metadata"]["oof_probabilities_path"],
+                "outputs/ml/baseline_oof.npz",
+            )
             self.assertFalse(payload["metadata"]["test_clean_used"])
             self.assertEqual(payload["metadata"]["train_rows_dedup"], 35)
             self.assertEqual(payload["metadata"]["test_rows_clean"], 10)

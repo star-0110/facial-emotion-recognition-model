@@ -131,7 +131,7 @@ def _fit_predict_aligned(
         aligned[:, int(class_id)] = raw_probs[:, local_index]
 
     row_sums = aligned.sum(axis=1, keepdims=True)
-    if np.any(row_sums <= 0):
+    if not np.all(np.isfinite(aligned)) or np.any(row_sums <= 0):
         raise RuntimeError("Model produced an invalid probability row")
     aligned /= row_sums
     return aligned
@@ -155,8 +155,6 @@ def run_stratified_cv(
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=config.seed)
 
     for train_indices, val_indices in skf.split(x, y):
-        if set(train_indices).intersection(val_indices):
-            raise ValueError("CV train and validation folds overlap")
         probabilities[val_indices] = _fit_predict_aligned(
             x[train_indices],
             y[train_indices],

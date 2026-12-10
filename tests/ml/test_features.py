@@ -66,9 +66,10 @@ class TestFeaturePipelines(unittest.TestCase):
             )
         )
 
-    def test_l2_pca_requires_pca_components(self) -> None:
-        with self.assertRaisesRegex(ValueError, "pca_components"):
-            build_feature_pipeline("l2_pca")
+    def test_l2_pca_requires_positive_pca_components(self) -> None:
+        for bad in (None, 0, -2):
+            with self.assertRaisesRegex(ValueError, "pca_components"):
+                build_feature_pipeline("l2_pca", pca_components=bad)
 
     def test_unknown_preprocess_mode_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "Unknown preprocess mode"):
