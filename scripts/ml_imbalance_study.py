@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.ml.data import VALID_MODES, load_rafdb
+from src.ml import features as _ml_features
 from src.ml.features import VALID_PREPROCESS
 from src.ml.imbalance import (
     ImbalanceConfig,
@@ -146,8 +147,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.preprocess == "l2_pca" and (args.pca_components is None or args.pca_components <= 0):
-        raise SystemExit("--pca-components must be a positive integer when --preprocess l2_pca")
+    dim_reduction_modes = getattr(_ml_features, "DIM_REDUCTION_PREPROCESS", ("l2_pca",))
+    if args.preprocess in dim_reduction_modes and (
+        args.pca_components is None or args.pca_components <= 0
+    ):
+        raise SystemExit(
+            f"--pca-components must be a positive integer when --preprocess {args.preprocess}"
+        )
     if args.n_splits < 2:
         raise SystemExit("--n-splits must be >= 2")
 

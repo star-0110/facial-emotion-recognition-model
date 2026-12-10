@@ -346,6 +346,9 @@ def build_sampler(
 
 def get_available_models() -> tuple[str, ...]:
     """Return available model names from src.ml.models (compatible with Slice 1 and Slice 2)."""
+    all_models = getattr(_ml_models, "ALL_MODELS", None)
+    if all_models:
+        return tuple(all_models)
     return tuple(getattr(_ml_models, "VALID_MODELS"))
 
 
@@ -471,7 +474,12 @@ def build_imbalance_pipeline(
         raise ValueError(f"Unknown sampler {config.sampler!r}; choose from {VALID_SAMPLERS}")
 
     effective_seed = config.seed if fold_seed is None else fold_seed
-    feature_pipeline = build_feature_pipeline(config.preprocess, config.pca_components)
+    try:
+        feature_pipeline = build_feature_pipeline(
+            config.preprocess, config.pca_components, seed=effective_seed
+        )
+    except TypeError:
+        feature_pipeline = build_feature_pipeline(config.preprocess, config.pca_components)
     sampler = build_sampler(
         config.sampler,
         seed=effective_seed,

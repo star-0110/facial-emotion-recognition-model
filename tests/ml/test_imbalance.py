@@ -20,6 +20,7 @@ from src.ml.imbalance import (
     build_sampler,
     compute_class_weights,
     compute_sample_weights,
+    get_available_models,
     run_imbalance_cv,
 )
 
@@ -388,6 +389,31 @@ class TestUndersamplersAndZeroLeakageCV(unittest.TestCase):
         self.assertIn("l2", pipe.named_steps)
         self.assertIn("sampler", pipe.named_steps)
         self.assertIn("classifier", pipe.named_steps)
+
+    def test_available_models_include_merged_model_suite_and_weighted_linear_svc(self) -> None:
+        models = get_available_models()
+        self.assertIn("logistic_regression", models)
+        self.assertIn("calibrated_linear_svc", models)
+        self.assertIn("rbf_svm", models)
+        self.assertIn("extra_trees", models)
+        self.assertIn("lightgbm", models)
+
+        x, y = self._make_imbalanced_cv_dataset(seed=61)
+        res = run_imbalance_cv(
+            x,
+            y,
+            config=ImbalanceConfig(
+                model_name="calibrated_linear_svc",
+                preprocess="l2_svd",
+                pca_components=5,
+                weighting="effective_number",
+                sampler="none",
+                seed=42,
+            ),
+            n_splits=3,
+        )
+        self.assertEqual(res["probabilities"].shape, (len(y), 7))
+        np.testing.assert_allclose(res["probabilities"].sum(axis=1), 1.0, atol=1e-6)
 
 
 if __name__ == "__main__":
