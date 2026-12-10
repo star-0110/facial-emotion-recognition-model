@@ -1,7 +1,5 @@
-<<<<<<< HEAD
-=======
+## added mac compatablity (you know yourself)
 ### zatona: (no augmentation, no shuffling) was done
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
 # Facial Emotion Recognition (DINOv3 ConvNeXt-Base)
 
 A 7-class facial expression recognition (FER) pipeline built on **DINOv3 ConvNeXt-Base** (`1024`-dim), trained jointly on **RAF-DB**, **FER 2013**, and **AffectNet YOLO** (`anger`, `disgust`, `fear`, `happiness`, `neutral`, `sadness`, `surprise`), with **YuNet 2-eye similarity alignment**, per-class **`logit_bias`**, and a live OpenCV webcam app.
