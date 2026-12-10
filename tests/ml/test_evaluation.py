@@ -16,6 +16,7 @@ from src.ml.evaluation import (
     evaluate_head_validation,
     run_stratified_cv,
 )
+from src.ml.models import list_models
 
 
 class TestEvaluation(unittest.TestCase):
@@ -115,6 +116,89 @@ class TestEvaluation(unittest.TestCase):
         with patch("src.ml.evaluation.build_baseline_model", return_value=_NaNClassifier()):
             with self.assertRaisesRegex(RuntimeError, "invalid probability"):
                 run_stratified_cv(x, y, config=config)
+
+    def test_all_registered_model_families_run_through_stratified_cv_deterministically(self) -> None:
+        rng = np.random.default_rng(29)
+        x = rng.normal(size=(35, 8)).astype(np.float32)
+        y = np.repeat(np.arange(7), 5)
+
+        fast_overrides = {
+            "extra_trees": {"n_estimators": 15},
+            "random_forest": {"n_estimators": 15},
+            "lightgbm": {"n_estimators": 15},
+            "xgboost": {"n_estimators": 15},
+            "cosine_knn": {"n_neighbors": 5},
+        }
+        for model_name in list_models():
+            config = EvalConfig(
+                model_name=model_name,
+                preprocess="l2",
+                seed=42,
+                model_params=fast_overrides.get(model_name),
+            )
+            first = run_stratified_cv(x, y, config=config, n_splits=5)
+            second = run_stratified_cv(x, y, config=config, n_splits=5)
+
+            probs = first["probabilities"]
+            self.assertEqual(probs.shape, (35, 7), msg=model_name)
+            self.assertTrue(np.all(np.isfinite(probs)), msg=model_name)
+            self.assertTrue(np.all(probs >= 0.0), msg=model_name)
+            np.testing.assert_allclose(probs.sum(axis=1), 1.0, atol=1e-5, err_msg=model_name)
+            np.testing.assert_allclose(probs, second["probabilities"], atol=1e-6, err_msg=model_name)
+            self.assertIn("macro_f1", first["metrics"])
+            self.assertIn("excl_neutral_macro_f1", first["metrics"])
+
+    def test_eval_config_model_params_are_applied_and_defensively_copied(self) -> None:
+        rng = np.random.default_rng(31)
+        x = rng.normal(size=(35, 8)).astype(np.float32)
+        y = np.repeat(np.arange(7), 5)
+
+        params = {"C": 100.0}
+        config_weak = EvalConfig(
+            model_name="logistic_regression",
+            preprocess="l2",
+            seed=42,
+            model_params=params,
+        )
+        # Mutating caller dict must not mutate config
+        params["C"] = 0.01
+        self.assertEqual(config_weak.model_params["C"], 100.0)
+
+        config_strong = EvalConfig(
+            model_name="logistic_regression",
+            preprocess="l2",
+            seed=42,
+            model_params={"C": 0.01},
+        )
+        res_weak = run_stratified_cv(x, y, config=config_weak)
+        res_strong = run_stratified_cv(x, y, config=config_strong)
+        self.assertFalse(
+            np.allclose(res_weak["probabilities"], res_strong["probabilities"], atol=1e-3)
+        )
+
+    def test_cv_and_head_validation_support_raw_pca_and_svd_feature_modes(self) -> None:
+        rng = np.random.default_rng(37)
+        x = rng.normal(size=(35, 8)).astype(np.float32)
+        y = np.repeat(np.arange(7), 5)
+        train_idx = [i for i in range(35) if i % 5 != 0]
+        val_idx = [i for i in range(35) if i % 5 == 0]
+
+        for preprocess, comps in (("raw", None), ("pca", 4), ("svd", 4), ("l2_svd", 4)):
+            config = EvalConfig(
+                model_name="rbf_svm",
+                preprocess=preprocess,
+                seed=42,
+                pca_components=comps,
+                model_params={"C": 1.0},
+            )
+            cv_first = run_stratified_cv(x, y, config=config, n_splits=5)
+            cv_second = run_stratified_cv(x, y, config=config, n_splits=5)
+            np.testing.assert_allclose(
+                cv_first["probabilities"], cv_second["probabilities"], atol=1e-6, err_msg=preprocess
+            )
+            head = evaluate_head_validation(x, y, train_idx, val_idx, config=config)
+            self.assertEqual(head["probabilities"].shape, (len(val_idx), 7))
+            np.testing.assert_allclose(head["probabilities"].sum(axis=1), 1.0, atol=1e-5)
 
 
 if __name__ == "__main__":
