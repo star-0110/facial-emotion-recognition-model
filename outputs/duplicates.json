@@ -1,0 +1,21 @@
+{
+  "within_train_exact": [
+    {
+      "dup_idx": 10198,
+      "first_idx": 4791,
+      "sha256": "3cbb60a22cd488ee5087aab1dccc5bc6e138e13f5475d9dea5b1e30119508111"
+    },
+    {
+      "dup_idx": 13753,
+      "first_idx": 5479,
+      "sha256": "6db4a6164799d43291d551142db2d2bb3108a1055c631dd7f1b78f22559152dc"
+    }
+  ],
+  "train_vs_test_exact": [],
+  "near_duplicates_dhash_le_4": {
+    "within_train_same": 5030,
+    "within_train_flip": 3913,
+    "train_vs_test_same": 2732,
+    "train_vs_test_flip": 2011
+  }
+}
