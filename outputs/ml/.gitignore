@@ -1,3 +1,5 @@
-# Keep large serialized model binaries out of git (regenerate via scripts/ml_train.py)
+# Keep large serialized model binaries and OOF probability archives out of git
+# (regenerate via scripts/ml_baseline.py or scripts/ml_train.py)
 *.joblib
 *.pkl
+*.npz

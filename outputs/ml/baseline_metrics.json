@@ -17,7 +17,8 @@
       "neutral",
       "sadness",
       "surprise"
-    ]
+    ],
+    "oof_probabilities_path": "outputs/ml/baseline_metrics_oof_probs.npz"
   },
   "models": {
     "logistic_regression": {
@@ -184,7 +185,15 @@
             128
           ]
         ]
-      }
+      },
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "head_val_probabilities_shape": [
+        2457,
+        7
+      ]
     },
     "shrinkage_lda": {
       "cv_5fold_oof": {
@@ -350,7 +359,15 @@
             131
           ]
         ]
-      }
+      },
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "head_val_probabilities_shape": [
+        2457,
+        7
+      ]
     }
   }
 }
