@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 import numpy as np
@@ -11,7 +12,7 @@ from sklearn.pipeline import Pipeline
 
 from .data import CLASS_NAMES
 from .features import build_feature_pipeline
-from .models import build_baseline_model
+from .models import VALID_MODELS, build_baseline_model, build_model
 
 
 LABELS = tuple(range(len(CLASS_NAMES)))
@@ -25,6 +26,15 @@ class EvalConfig:
     preprocess: str = "l2"
     seed: int = 42
     pca_components: int | None = None
+    model_params: Mapping[str, Any] | None = None
+
+    def __post_init__(self) -> None:
+        if self.model_params is not None:
+            if not isinstance(self.model_params, Mapping):
+                raise TypeError("model_params must be a mapping or None")
+            object.__setattr__(
+                self, "model_params", MappingProxyType(dict(self.model_params))
+            )
 
 
 def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, Any]:
@@ -76,8 +86,19 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, Any]:
 
 
 def _make_pipeline(config: EvalConfig) -> Pipeline:
-    feature_pipeline = build_feature_pipeline(config.preprocess, config.pca_components)
-    classifier = build_baseline_model(config.model_name, config.seed)
+    feature_pipeline = build_feature_pipeline(
+        config.preprocess,
+        config.pca_components,
+        seed=config.seed,
+    )
+    if config.model_name in VALID_MODELS and not config.model_params:
+        classifier = build_baseline_model(config.model_name, config.seed)
+    else:
+        classifier = build_model(
+            config.model_name,
+            seed=config.seed,
+            params=config.model_params,
+        )
     return Pipeline(
         [
             ("features", feature_pipeline),
@@ -131,7 +152,7 @@ def _fit_predict_aligned(
         aligned[:, int(class_id)] = raw_probs[:, local_index]
 
     row_sums = aligned.sum(axis=1, keepdims=True)
-    if not np.all(np.isfinite(aligned)) or np.any(row_sums <= 0):
+    if not np.all(np.isfinite(aligned)) or np.any(aligned < 0) or np.any(row_sums <= 0):
         raise RuntimeError("Model produced an invalid probability row")
     aligned /= row_sums
     return aligned
