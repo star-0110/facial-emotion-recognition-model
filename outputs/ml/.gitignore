@@ -1,0 +1,3 @@
+# Keep large serialized model binaries out of git (regenerate via scripts/ml_train.py)
+*.joblib
+*.pkl
