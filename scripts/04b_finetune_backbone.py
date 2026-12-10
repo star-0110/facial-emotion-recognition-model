@@ -135,8 +135,8 @@ def main() -> None:
 
     backbone = load_backbone(cfg)
     device = next(backbone.parameters()).device
-    if device.type != "cuda":
-        raise RuntimeError("Fine-tuning requires CUDA; run with .venv\\Scripts\\python.exe")
+    if device.type == "cpu":
+        print("WARNING: No GPU (CUDA/MPS) detected; fine-tuning on CPU will be slow.")
 
     # Unfreeze last two ConvNeXt stages + final norm
     for name, p in backbone.named_parameters():
@@ -162,7 +162,8 @@ def main() -> None:
     ]
     optimizer = torch.optim.AdamW(param_groups, weight_decay=1e-2)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
-    scaler = torch.amp.GradScaler("cuda")
+    use_amp = device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
     start_epoch = 1
     best_f1 = -1.0
@@ -187,7 +188,7 @@ def main() -> None:
             bx = bx.to(device, non_blocking=True)
             by = by.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
-            with torch.amp.autocast("cuda", dtype=torch.float16):
+            with torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_amp):
                 emb = backbone(bx)
                 emb_f = F.normalize(emb.float(), dim=1) if l2_norm else emb.float()
                 loss = criterion(head(emb_f), by)
@@ -200,7 +201,12 @@ def main() -> None:
         y_va, p_va = evaluate(backbone, head, va_loader, device, l2_norm=l2_norm)
         va_acc = float(accuracy_score(y_va, p_va))
         va_f1 = float(f1_score(y_va, p_va, average="macro", zero_division=0))
-        peak_gb = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
+        if device.type == "cuda":
+            peak_gb = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
+        elif device.type == "mps":
+            peak_gb = torch.mps.current_allocated_memory() / (1024 ** 3)
+        else:
+            peak_gb = 0.0
         print(f"Epoch {epoch}: loss={total_loss / len(train_ds):.4f}, val_acc={va_acc:.4f}, val_f1={va_f1:.4f}, peak_vram={peak_gb:.2f} GB")
 
         if va_f1 > best_f1:

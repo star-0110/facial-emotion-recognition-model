@@ -10,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data.preprocess import detect_largest_face
+from src.data.preprocess import detect_largest_face, open_webcam
 
 
 def _count_images(eval_dir: Path, names: list[str]) -> dict[str, int]:
@@ -31,11 +31,7 @@ def main() -> None:
     eval_dir = PROJECT_ROOT / "data" / "webcam_eval"
     counts = _count_images(eval_dir, names)
 
-    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(0)
-    if not cap.isOpened():
-        cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        raise RuntimeError("Could not open webcam (index 0).")
+    cap = open_webcam(0)
 
     win_name = "Webcam Eval Capture"
     cv2.namedWindow(win_name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)

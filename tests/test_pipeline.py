@@ -18,7 +18,7 @@ from src.data.preprocess import (
     detect_faces_with_eyes,
     harmonize,
 )
-from src.model_loader import build_head, get_logit_bias_vector, load_head, predict_probs_batch
+from src.model_loader import build_head, get_logit_bias_vector, load_head, predict_probs_batch, resolve_device
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -157,6 +157,10 @@ class TestPipeline(unittest.TestCase):
         boosted[5] += 10.0  # sadness
         p_boosted = predict_probs_batch(backbone, head, crop_aligned, l2_norm=True, logit_bias=boosted)
         self.assertGreater(p_boosted[0, 5], p_shared[0, 5])
+
+    def test_resolve_device(self) -> None:
+        self.assertEqual(resolve_device("cpu").type, "cpu")
+        self.assertIn(resolve_device("auto").type, {"cuda", "mps", "cpu"})
 
 
 if __name__ == "__main__":

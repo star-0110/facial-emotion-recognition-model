@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data.preprocess import build_raw_post_transform, crop_to_tensor, detect_faces_with_eyes
+from src.data.preprocess import build_raw_post_transform, crop_to_tensor, detect_faces_with_eyes, open_webcam
 from src.model_loader import get_logit_bias_vector, load_fer_models, predict_probs_batch
 
 
@@ -146,17 +146,15 @@ def main() -> None:
     device = next(backbone.parameters()).device
     if device.type == "cuda":
         print(f"Running on GPU: {torch.cuda.get_device_name(0)} (fp16 autocast enabled)")
+    elif device.type == "mps":
+        print("Running on Apple Silicon GPU (MPS, fp32)")
     else:
-        print("WARNING: CUDA unavailable in this Python environment; running on CPU (fp32). Use .venv\\Scripts\\python.exe")
+        print("WARNING: No GPU (CUDA/MPS) available in this Python environment; running on CPU (fp32).")
     l2_norm = bool(head_meta.get("l2_normalize", True))
     logit_bias = get_logit_bias_vector(cfg, names)
     crop_margin = float(cfg.get("crop_margin", 0.15))
 
-    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(0)
-    if not cap.isOpened():
-        cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        raise RuntimeError("Could not open webcam (index 0).")
+    cap = open_webcam(0)
 
     win_name = "Live FER (DINOv3)"
     cv2.namedWindow(win_name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)

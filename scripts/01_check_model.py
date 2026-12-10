@@ -23,12 +23,16 @@ def _bench_forward(model: torch.nn.Module, x: torch.Tensor, use_fp16: bool) -> t
             _ = model(x)
         if device.type == "cuda":
             torch.cuda.synchronize(device)
+        elif device.type == "mps":
+            torch.mps.synchronize()
 
         t0 = time.perf_counter()
         with torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_fp16):
             out = model(x)
         if device.type == "cuda":
             torch.cuda.synchronize(device)
+        elif device.type == "mps":
+            torch.mps.synchronize()
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     peak_mb = torch.cuda.max_memory_allocated(device) / (1024 ** 2) if device.type == "cuda" else 0.0

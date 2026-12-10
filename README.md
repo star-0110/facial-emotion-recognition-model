@@ -1,118 +1,145 @@
-# Facial Emotion Recognition (DINOv3 ConvNeXt-Base + RAF-DB)
+# Facial Emotion Recognition (DINOv3 ConvNeXt-Base)
 
-A facial expression recognition (FER) pipeline built on a frozen **DINOv3 ConvNeXt-Base** backbone (`1024`-dim embeddings) and the **RAF-DB 7-emotions** dataset (`anger`, `disgust`, `fear`, `happiness`, `neutral`, `sadness`, `surprise`).
-
-This branch (`embedding-and-preproccessing`) contains the **preprocessing, data audit, and pre-extracted embeddings** so contributors can immediately train classifier heads and build the live webcam app **without needing the ~2 GB raw dataset**.
+A 7-class facial expression recognition (FER) pipeline built on **DINOv3 ConvNeXt-Base** (`1024`-dim), trained jointly on **RAF-DB**, **FER 2013**, and **AffectNet YOLO** (`anger`, `disgust`, `fear`, `happiness`, `neutral`, `sadness`, `surprise`), with **YuNet 2-eye similarity alignment**, per-class **`logit_bias`**, and a live OpenCV webcam app.
 
 ---
-
+## How the Project Works
+```text
+Input Image / Webcam Frame
+  └─► YuNet Face + Eye Detector (src/data/preprocess.py)
+        ├─ Eyes detected ─► align_face_eyes() (level eyes, dx=38.8, y=36.4 in 100x100)
+        └─ Fallback      ─► crop_with_margin() + harmonize()
+              └─► build_raw_post_transform() (224x224 bicubic + ImageNet norm)
+                    └─► DINOv3 ConvNeXt-Base (1024-dim, stages.2/3 + norm fine-tuned)
+                          └─► MLP Head (LayerNorm -> Linear -> GELU -> Dropout -> Linear)
+                                └─► + logit_bias (configs/config.yaml) ─► Softmax
+```
 ## Project Structure
 
 ```text
 ├── configs/
-│   └── config.yaml                  # Paths, image size (224), normalization, class names, seed
-├── data/
-│   └── webcam_eval/<emotion>/       # Folders (keys 0–6) for your own webcam test captures
+│   └── config.yaml                  # Paths, crop_margin (0.10), logit_bias, image_size (224), seed
+├── models/
+│   └── face_detection_yunet_2023mar.onnx  # OpenCV YuNet face + 5-landmark detector
+├── data/                            # Raw datasets & holdouts (gitignored)
+│   ├── raf-db-7emotions-20261201T160646Z-1-001/raf-db-7emotions/
+│   ├── FER 2013 data/
+│   ├── YOLO_format/                 # AffectNet YOLO 8-class dataset (Contempt dropped)
+│   ├── webcam_calib/                # Empty by default (kept free of single-person overfitting)
+│   └── webcam_eval/<emotion>/       # 54-image unseen webcam holdout
 ├── app/
-│   └── live_fer.py                  # Live webcam FER app (Haar + DINOv3 + IoU EMA + prob bars)
+│   └── live_fer.py                  # Live webcam FER (CAP_DSHOW, 2-eye align, IoU EMA, prob bars)
 ├── dinov3 source code/              # Official DINOv3 model code (read-only)
 ├── outputs/
-│   ├── embeddings/
-│   │   ├── harmonized/              # Primary 1024-dim embeddings (train: 16376x1024, test: 4095x1024)
-│   │   ├── raw/                     # Unharmonized baseline embeddings
-│   │   ├── degraded/                # Shortcut-probe embeddings (downscaled/blurred/JPEG hi-res)
-│   │   └── tightface/               # Shortcut-probe embeddings (Haar face-cropped)
-│   ├── label_map.json               # Canonical 0–6 label mapping shared across training & live app
-│   ├── train_dedup_indices.json     # 16,374 deduplicated train indices (exact SHA-256 dups removed)
-│   ├── test_clean_indices.json      # 3,625 clean test indices (nearest-train cosine < 0.90)
-│   ├── duplicates.json              # Exact & near-duplicate audit results
-│   ├── hard_examples.json           # 5-fold CV low-confidence train samples (for inspection only)
-│   ├── harmonize_report.md          # Haar face-width measurement & crop fraction (0.7593)
-│   ├── phase3_report.md             # Raw vs harmonized baseline metrics & diagnostic answers
-│   └── *.png                        # Audit plots, sample grids, t-SNE, cosine similarity histogram
+│   ├── embeddings/                  # Cached 1024-dim DINOv3 embeddings (harmonized/raw/fer2013/affectnet)
+│   ├── head/best.pt                 # Stage-1 frozen-embedding MLP head (gitignored)
+│   ├── finetuned/best.pt            # Stage-2 fine-tuned ConvNeXt stages.2/3 + norm + head (gitignored)
+│   ├── label_map.json               # Canonical 0–6 label mapping
+│   ├── train_dedup_indices.json     # RAF-DB deduplicated train indices
+│   ├── test_clean_indices.json      # RAF-DB clean test indices (N=3,625)
+│   ├── fer_dup_indices.json         # FER 2013 near-dups vs FER/RAF test
+│   └── affectnet_dup_indices.json   # AffectNet near-dups vs AffectNet/RAF/FER test
 ├── scripts/
 │   ├── 01_check_model.py            # Verify DINOv3 weights, shapes, and fp32/fp16 timings
 │   ├── 02_data_audit.py             # Image sizes, corrupt check, SHA-256/dHash dups, grids
-│   ├── 02b_near_dup_check.py        # Strict dHash (Hamming 0/1/2) & 24 closest train/test pairs
-│   ├── 03_extract_embeddings.py     # Chunked, resumable embedding extraction (--mode)
-│   ├── 03b_eval_embeddings.py       # LogReg & cosine kNN baselines + leakage/t-SNE/CV analysis
-│   ├── 04_train_head.py             # Train linear & MLP heads on harmonized embeddings
-│   ├── 04b_finetune_backbone.py     # Fine-tune ConvNeXt stages.2/3 + norm + MLP head
+│   ├── 02b_near_dup_check.py        # Strict dHash (Hamming 0/1/2) & closest train/test pairs
+│   ├── 02c_fer_dup_check.py         # Flag FER 2013 train embeddings with cosine >= 0.90 to test
+│   ├── 03_extract_embeddings.py     # Chunked RAF-DB embedding extraction (--mode)
+│   ├── 03b_eval_embeddings.py       # LogReg & cosine kNN baselines + leakage/t-SNE analysis
+│   ├── 06_embed_fer2013.py          # Extract FER 2013 DINOv3 embeddings
+│   ├── 06b_embed_affectnet.py       # Extract AffectNet YOLO embeddings & flag test near-dups
+│   ├── 04_train_head.py             # Stage-1 head (--mode, --include-fer2013, --include-affectnet)
+│   ├── 04b_finetune_backbone.py     # Stage-2 fine-tuning (--include-fer2013, --include-affectnet)
+│   ├── 07_tune_logit_bias.py        # Coordinate search for per-class logit_bias on curated val
 │   ├── 05_predict_image.py          # Single-image emotion prediction CLI
-│   ├── capture_webcam_eval.py       # Interactive OpenCV tool to capture labeled webcam frames (0–6)
-│   └── eval_webcam.py               # Evaluate head on data/webcam_eval/
-├── tests/
-│   └── test_pipeline.py             # Unit tests for preprocessing, label map, and IoU tracking
+│   ├── capture_webcam_eval.py       # Interactive OpenCV webcam frame capture (keys 0–6)
+│   └── eval_webcam.py               # Evaluate on data/webcam_eval/ (--sweep-margin/offset, --dump-logits)
 ├── src/
 │   ├── data/
-│   │   ├── dataset.py               # Memory-mapped PyArrow IPC lazy dataset reader
-│   │   └── preprocess.py            # harmonize(), Haar face detector, and transform builders
+│   │   ├── dataset.py               # RafDbArrowDataset, Fer2013FolderDataset, AffectNetYoloDataset
+│   │   └── preprocess.py            # YuNet + 2-eye alignment, crop_to_tensor(), harmonize(), dHash
 │   ├── embeddings.py                # Chunked atomic .npz extraction & .npy merging
-│   └── model_loader.py              # Load local DINOv3 ConvNeXt-Base + strict key verification
-└── requirements.txt                 # Pinned Python 3.12 dependencies
+│   └── model_loader.py              # Load DINOv3 + head/finetuned ckpt, logit_bias, predict_probs_batch()
+├── tests/
+│   └── test_pipeline.py             # 7 unit tests (preprocessing, label map, parity, IoU tracks)
+└── requirements.txt                 # Python 3.12 dependencies (torch 2.6.0+cu124)
 ```
 
 ---
 
-## Setup
+## Setup (Python 3.12)
 
-### 1. Environment (Python 3.12)
+**macOS / Linux:**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+> On macOS, grant Camera permission to your terminal/IDE in **System Settings → Privacy & Security → Camera** before running the webcam app. Apple Silicon Macs automatically use **MPS** (`device: "auto"` in `configs/config.yaml`).
+
+**Windows (PowerShell):**
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
+# For NVIDIA CUDA GPUs, install PyTorch CUDA wheels first:
+pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
 ```
-> **Note:** `requirements.txt` pins `numpy==1.26.0`, `pyarrow==18.1.0`, `datasets==3.6.0`, and `opencv-python==4.11.0.86` for compatibility with `torch 2.6.0+cu124`.
 
-### 2. Optional Assets (Ignored by Git due to size)
-You **do not** need these to train classifier heads on the saved embeddings in `outputs/embeddings/harmonized/`. You only need them for live webcam inference or re-extracting embeddings:
-- **Backbone weights (337.6 MB):** Place `dinov3_convnext_base_pretrain_lvd1689m-801f2ba9.pth` in the project root (path configured in `configs/config.yaml`).
-- **Raw dataset (~2 GB):** Place `raf-db-7emotions/` under `raf-db-7emotions-20261201T160646Z-1-001/raf-db-7emotions/` if you want to re-run `02_data_audit.py` or `03_extract_embeddings.py`.
-
----
-
-## What's Already Done (Preprocessing & Embeddings)
-
-1. **Data Audit & Harmonization (`src/data/preprocess.py`):**
-   - All 6 non-neutral classes in this dataset are `100×100` tight face crops, whereas `neutral` images are hi-res (`≥268px`, mostly `512×512`) portraits.
-   - Using OpenCV's Haar cascade on 300 samples per group, `harmonize()` center-crops hi-res images by **`0.7593`** and downsamples to `100×100` (`cv2.INTER_AREA`) before `Resize(224, BICUBIC) -> ToTensor -> ImageNet Normalize`.
-2. **Pre-extracted Embeddings (`outputs/embeddings/harmonized/`):**
-   - `train_embeddings.npy`: `(16376, 1024)` `float32` (`x_norm_clstoken`)
-   - `test_embeddings.npy`: `(4095, 1024)` `float32`
-3. **Baseline Results (`outputs/embeddings/harmonized/`):**
-   - **Unweighted LogReg:** `0.8119` acc / `0.6867` macro-F1 on `test_clean` (`N=3,625`); `0.7551` acc / `0.6386` macro-F1 excluding `neutral` (`N=2,744`).
-   - **Balanced LogReg (`class_weight="balanced"`):** `0.7895` acc / `0.6899` macro-F1 on `test_clean`; `0.7285` acc / `0.6438` macro-F1 excluding `neutral` (boosts `disgust` recall `0.19 → 0.56` and `fear` `0.42 → 0.71`).
+Required local assets (gitignored):
+- **Backbone weights:** `dinov3_convnext_base_pretrain_lvd1689m-801f2ba9.pth` in the project root.
+- **YuNet ONNX:** `models/face_detection_yunet_2023mar.onnx` (default face + 5-landmark detector).
+- **Datasets (for retraining/eval):** `RAF-DB`, `FER 2013`, and `AffectNet YOLO` under `data/`.
 
 ---
 
-## Run Order & Usage
+## Current Benchmarks (`outputs/finetuned/best.pt`, `val_f1=0.7689`)
 
-### Run the Live Webcam App
+Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`train=47,169`), validated on curated `RAF-DB val + FER 2013 val` (`N=6,764`), with `logit_bias` (`disgust: 0.25`, `fear: 0.25`, `happiness: 0.5`, others `0.0`):
+
+## Final Benchmark Results
+
+### Multi-Person Unseen Test Splits (`outputs/finetuned/best.pt`, `val_f1=0.7689`)
+
+| Test Split | Setting | Acc | Macro-F1 | Anger Recall | Fear Recall | Sadness Recall | Neutral Recall |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **RAF-DB `test_clean`** (`N=3625`) | Raw (`bias=0`) | `0.9112` | `0.8457` | `0.8887` | `0.6000` | `0.8771` | `0.9989` |
+| **RAF-DB `test_clean`** (`N=3625`) | Tuned `logit_bias` | **`0.9117`** | **`0.8476`** | **`0.8809`** | **`0.6308`** | **`0.8750`** | `0.9989` |
+| **FER 2013 `test`** (`N=7178`) | Raw (`bias=0`) | `0.7112` | `0.6798` | `0.6190` | `0.5068` | `0.6135` | `0.7421` |
+| **FER 2013 `test`** (`N=7178`) | Tuned `logit_bias` | **`0.7112`** | **`0.6823`** | **`0.6002`** | **`0.5518`** | **`0.5974`** | `0.7234` |
+| **AffectNet `test`** (`N=2423`) | Raw (`bias=0`) | **`0.7619`** | **`0.7540`** | `0.6789` | `0.7138` | `0.7410` | `0.7000` |
+| **AffectNet `test`** (`N=2423`) | Tuned `logit_bias` | `0.7610` | `0.7532` | **`0.6684`** | **`0.7264`** | **`0.7302`** | `0.6960` |
+
+### Webcam Holdout ([scripts/eval_webcam.py](file:///C:/work/projects/ai%20CV%20project/scripts/eval_webcam.py), `N=54`)
+- Overall: **`0.5000 (27/54)`** (`margin=0.10`, `logit_bias=[0.0, 0.25, 0.25, 0.5, 0.0, 0.0, 0.0]`)
+- Per-class recall: `anger: 0.2857 (2/7)`, `disgust: 1.0 (9/9)`, `fear: 0.0 (0/10)`, `happiness: 0.75 (6/8)`, `neutral: 0.8 (4/5)`, `sadness: 0.1111 (1/9)`, `surprise: 0.8333 (5/6)`
+- Note: Unlike the static curated benchmarks (`88.1%` anger, `63.1%–72.6%` fear, `59.7%–87.5%` sadness), on live unaligned YuNet crops subtle `sadness` (`8/9`) and `fear` (`4/10`) still tilt toward `disgust` (`+0.25` bias).
+---
+
+## Usage
+
 ```powershell
+# Live webcam demo ([s] save screenshot to outputs/screenshots/, [q]/[Esc]/X quit)
 .venv\Scripts\python.exe app\live_fer.py
-```
-- **Controls:** `s` saves a screenshot to `outputs/screenshots/`, `q` / `Esc` / **X** quits.
-- Tune `neutral_logit_offset` in `configs/config.yaml` (`-14.5` by default) to adjust `neutral` sensitivity on your camera.
 
-### Predict on a Single Image
-```powershell
+# Single image prediction
 .venv\Scripts\python.exe scripts\05_predict_image.py path\to\face.jpg
-```
 
-### Retrain Head / Fine-Tune Backbone
-```powershell
-.venv\Scripts\python.exe scripts\04_train_head.py            # Frozen embeddings -> outputs/head/best.pt (0.8204 acc)
-.venv\Scripts\python.exe scripts\04b_finetune_backbone.py    # Fine-tune stages.2/3 -> outputs/finetuned/best.pt (0.8979 acc)
-```
+# Webcam holdout evaluation (+ optional --sweep-margin, --sweep-offset, --dump-logits)
+.venv\Scripts\python.exe scripts\eval_webcam.py
 
-### Run Unit Tests
-```powershell
+# Stage-1 head -> Stage-2 ConvNeXt fine-tune -> multi-person logit_bias tuning
+.venv\Scripts\python.exe scripts\04_train_head.py --include-fer2013 --include-affectnet
+.venv\Scripts\python.exe scripts\04b_finetune_backbone.py --include-fer2013 --include-affectnet --epochs 4 --batch-size 16 --patience 2
+.venv\Scripts\python.exe scripts\07_tune_logit_bias.py
+
+# Unit tests
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 ---
 
 ## Known Limitations
-- **Source shortcut on `neutral`:** Even after harmonization, `neutral` in this dataset comes from hi-res FFHQ portraits while the other 6 classes are `100×100` crops, causing `neutral` over-prediction on clean webcams (`neutral_logit_offset` in `configs/config.yaml` compensates for this at inference).
-- **Train/test leakage:** `470` test samples have cosine similarity `≥ 0.90` to a train sample. Use `outputs/test_clean_indices.json` (`N=3,625`) for honest evaluation.
-- **Class imbalance & domain gap:** `fear` (`285`) and `disgust` (`715`) are much smaller than `happiness` (`4,755`); lighting, occlusion, and head pose outside frontal Haar detection also reduce accuracy.
+- **Subtle webcam expressions (`fear` / `sadness`):** Even with `63%–73%` `fear` and `60%–88%` `sadness` recall on curated multi-person test splits, subtle unposed webcam expressions still tilt toward `disgust` or `neutral` (`fear=0/10`, `sadness=1/9` on the 54-image webcam holdout).
+- **RAF-DB `neutral` source gap:** RAF-DB `neutral` samples are hi-res (`≥268px`) portraits while the other 6 classes are `100×100` crops; `harmonize()` + `FER 2013` + `AffectNet` reduce this bias.
+- **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows/macOS multiprocessing spawn issues.

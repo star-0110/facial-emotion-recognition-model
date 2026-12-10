@@ -5,6 +5,7 @@ Edit this module to experiment with normalization, resizing, or cleaning.
 
 import random
 from pathlib import Path
+import sys
 from typing import Any
 
 import cv2
@@ -13,7 +14,6 @@ from PIL import Image
 import torch
 from torchvision import transforms
 
-_HAAR_CASCADE: cv2.CascadeClassifier | None = None
 _YUNET_DETECTOR: Any = None
 _DEFAULT_YUNET_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "face_detection_yunet_2023mar.onnx"
 POPCOUNT_LUT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
@@ -29,53 +29,30 @@ def compute_dhash(img_rgb: Image.Image) -> int:
     return val
 
 
-def get_haar_cascade() -> cv2.CascadeClassifier:
-    """Return a cached OpenCV bundled Haar frontal-face cascade."""
-    global _HAAR_CASCADE
-    if _HAAR_CASCADE is None:
-        path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        _HAAR_CASCADE = cv2.CascadeClassifier(path)
-        if _HAAR_CASCADE.empty():
-            raise RuntimeError(f"Failed to load Haar cascade from {path}")
-    return _HAAR_CASCADE
-
-
 def _get_yunet_detector(model_path: Path = _DEFAULT_YUNET_PATH) -> Any:
-    """Return a cached OpenCV YuNet FaceDetectorYN if the ONNX file exists, else None."""
+    """Return a cached OpenCV YuNet FaceDetectorYN."""
     global _YUNET_DETECTOR
-    if _YUNET_DETECTOR is None and model_path.exists():
+    if _YUNET_DETECTOR is None:
+        if not model_path.exists():
+            raise FileNotFoundError(f"YuNet face detector ONNX model not found at {model_path}")
         _YUNET_DETECTOR = cv2.FaceDetectorYN.create(
             str(model_path), "", (320, 320), score_threshold=0.6, nms_threshold=0.3, top_k=5000
         )
     return _YUNET_DETECTOR
 
 
-def detect_faces_haar(img_rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
-    """Detect all faces using the bundled Haar cascade."""
-    gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
-    h, w = gray.shape
-    min_side = max(20, min(w, h) // 10)
-    boxes = get_haar_cascade().detectMultiScale(
-        gray, scaleFactor=1.1, minNeighbors=3, minSize=(min_side, min_side)
-    )
-    return [(int(x), int(y), int(bw), int(bh)) for (x, y, bw, bh) in boxes]
-
-
 def detect_faces_with_eyes(
     img_rgb: np.ndarray,
-) -> list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray] | None]]:
-    """Detect faces using YuNet (or Haar fallback) as ((x, y, w, h), (left_eye, right_eye) | None)."""
+) -> list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray]]]:
+    """Detect faces using YuNet as ((x, y, w, h), (left_eye, right_eye))."""
     detector = _get_yunet_detector()
-    if detector is None:
-        return [(b, None) for b in detect_faces_haar(img_rgb)]
-
     h, w = img_rgb.shape[:2]
     bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
     detector.setInputSize((w, h))
     _, faces = detector.detect(bgr)
     if faces is None:
         return []
-    out: list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray] | None]] = []
+    out: list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray]]] = []
     for row in faces:
         x, y, bw, bh = int(round(row[0])), int(round(row[1])), int(round(row[2])), int(round(row[3]))
         x0, y0 = max(0, x), max(0, y)
@@ -87,7 +64,7 @@ def detect_faces_with_eyes(
 
 
 def detect_faces(img_rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
-    """Detect all faces using YuNet (with automatic Haar fallback) as (x, y, w, h) boxes."""
+    """Detect all faces using YuNet as (x, y, w, h) boxes."""
     return [b for b, _ in detect_faces_with_eyes(img_rgb)]
 
 
@@ -163,7 +140,7 @@ def degrade_hires(pil_img: Image.Image, degrade_all: bool = False) -> Image.Imag
 
 
 def _tightface_harmonize(pil_img: Image.Image, crop_fraction: float, crop_margin: float = 0.15) -> Image.Image:
-    """Detect face with Haar, crop with margin (fallback: center crop), then harmonize."""
+    """Detect face with YuNet, crop with margin (fallback: center crop), then harmonize."""
     if pil_img.mode != "RGB":
         pil_img = pil_img.convert("RGB")
     box = detect_largest_face(np.asarray(pil_img))
@@ -247,6 +224,26 @@ def crop_to_tensor(
     if box is None:
         return post_transform(harmonize(pil_img, crop_fraction=crop_fraction))
     return post_transform(harmonize(crop_with_margin(pil_img, box, margin=crop_margin), crop_fraction=1.0))
+
+
+def open_webcam(index: int = 0) -> cv2.VideoCapture:
+    """Open webcam with the OS-preferred backend (DSHOW on Windows, AVFoundation on macOS)."""
+    if sys.platform == "win32":
+        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+    elif sys.platform == "darwin":
+        cap = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
+    else:
+        cap = cv2.VideoCapture(index)
+    if not cap.isOpened():
+        cap = cv2.VideoCapture(index)
+    if not cap.isOpened():
+        hint = (
+            " Grant camera permission to your terminal/IDE in System Settings -> Privacy & Security -> Camera."
+            if sys.platform == "darwin"
+            else ""
+        )
+        raise RuntimeError(f"Could not open webcam (index {index}).{hint}")
+    return cap
 
 
 def preprocess_pil(image: Image.Image, transform: transforms.Compose) -> torch.Tensor:

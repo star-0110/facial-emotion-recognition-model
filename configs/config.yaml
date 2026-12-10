@@ -10,11 +10,11 @@ harmonize_crop_fraction: 0.7593
 crop_margin: 0.10
 image_size: 224
 batch_size: 32
-device: "cuda"
+device: "auto"
 seed: 42
 # Per-class inference logit adjustments (person-independent; tuned on multi-person val).
 logit_bias:
-  anger: 0.10
+  anger: 0.25
   disgust: 0.25
   fear: 0.25
   happiness: 0.5

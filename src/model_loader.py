@@ -7,10 +7,15 @@ import torch
 import torch.nn.functional as F
 
 
-def resolve_device(requested: str = "cuda") -> torch.device:
-    """Return CUDA device if requested and available, otherwise CPU."""
-    if requested == "cuda" and torch.cuda.is_available():
+def resolve_device(requested: str = "auto") -> torch.device:
+    """Return requested accelerator (cuda or mps) if available, otherwise CPU."""
+    req = (requested or "auto").lower()
+    if req == "cpu":
+        return torch.device("cpu")
+    if req in ("auto", "cuda") and torch.cuda.is_available():
         return torch.device("cuda")
+    if req in ("auto", "cuda", "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
     return torch.device("cpu")
 
 
