@@ -105,7 +105,6 @@ Required local assets (gitignored):
 Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`train=47,169`), validated on curated `RAF-DB val + FER 2013 val` (`N=6,764`), with `logit_bias` (`disgust: 0.25`, `fear: 0.25`, `happiness: 0.5`, others `0.0`):
 
 ## Final Benchmark Results
-<<<<<<< HEAD
 
 ### Multi-Person Unseen Test Splits (`outputs/finetuned/best.pt`, `val_f1=0.7689`)
 
