@@ -75,7 +75,6 @@ Input Image / Webcam Frame
 
 ## Setup (Python 3.12)
 
-<<<<<<< HEAD
 **macOS / Linux:**
 ```bash
 python3 -m venv .venv
