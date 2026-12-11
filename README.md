@@ -86,7 +86,6 @@ pip install -r requirements.txt
 
 **Windows (PowerShell):**
 =======
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
@@ -139,7 +138,6 @@ Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`t
 | **AffectNet `test`** (`N=2423`) | Raw (`bias=0`) | **`0.7619`** | **`0.7540`** | `0.6789` | `0.7138` | `0.7410` | `0.7000` |
 | **AffectNet `test`** (`N=2423`) | Tuned `logit_bias` | `0.7610` | `0.7532` | **`0.6684`** | **`0.7264`** | **`0.7302`** | `0.6960` |
 
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
 ## Usage
 
 ```powershell
@@ -170,4 +168,3 @@ Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`t
 - **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows/macOS multiprocessing spawn issues.
 =======
 - **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows multiprocessing spawn issues.
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
