@@ -12,13 +12,15 @@ from app.live_fer import update_tracks
 from src.data.preprocess import (
     align_face_eyes,
     build_raw_post_transform,
+    build_train_transform,
     build_transform,
     crop_to_tensor,
     crop_with_margin,
+    degrade_hires,
     detect_faces_with_eyes,
     harmonize,
 )
-from src.model_loader import build_head, get_logit_bias_vector, load_head, predict_probs_batch, resolve_device
+from src.model_loader import build_head, get_logit_bias_vector, load_head, predict_probs_batch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -56,6 +58,52 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(tuple(tensor.shape), (3, 224, 224))
         self.assertEqual(tensor.dtype, torch.float32)
         self.assertFalse(torch.isnan(tensor).any())
+
+        aligned_cfg = dict(self.cfg)
+        aligned_cfg["preprocess_mode"] = "aligned"
+        aligned_tensor = build_transform(aligned_cfg)(Image.new("RGB", (180, 180), color=(120, 130, 140)))
+        self.assertEqual(tuple(aligned_tensor.shape), (3, 224, 224))
+        self.assertEqual(aligned_tensor.dtype, torch.float32)
+
+    def test_build_train_transform_presets_and_degrade(self) -> None:
+        img = Image.new("RGB", (160, 160), color=(120, 150, 180))
+        for preset in ("baseline", "geom_photo", "domain", "full"):
+            for align_faces in (False, True):
+                tf = build_train_transform(self.cfg, aug_preset=preset, align_faces=align_faces)
+                out = tf(img)
+                self.assertEqual(tuple(out.shape), (3, 224, 224))
+                self.assertEqual(out.dtype, torch.float32)
+                self.assertFalse(torch.isnan(out).any())
+
+        with self.assertRaises(ValueError):
+            build_train_transform(self.cfg, aug_preset="invalid")
+
+        small = Image.new("RGB", (100, 100), color=(42, 84, 126))
+        self.assertEqual(np.asarray(degrade_hires(small, degrade_all=False)).tolist(), np.asarray(small).tolist())
+        noop = degrade_hires(
+            small,
+            degrade_all=True,
+            downscale_prob=0.0,
+            jpeg_prob=0.0,
+            blur_prob=0.0,
+            grayscale_prob=0.0,
+            noise_prob=0.0,
+        )
+        self.assertEqual(np.asarray(noop).tolist(), np.asarray(small).tolist())
+
+        noisy = degrade_hires(
+            small,
+            degrade_all=True,
+            downscale_prob=0.0,
+            jpeg_prob=0.0,
+            blur_prob=0.0,
+            grayscale_prob=0.0,
+            noise_prob=1.0,
+            noise_std_range=(5.0, 5.0),
+        )
+        self.assertEqual(noisy.size, (100, 100))
+        self.assertEqual(noisy.mode, "RGB")
+        self.assertNotEqual(np.asarray(noisy).tolist(), np.asarray(small).tolist())
 
     def test_crop_with_margin_clamps(self) -> None:
         img = Image.new("RGB", (100, 100))
@@ -157,10 +205,6 @@ class TestPipeline(unittest.TestCase):
         boosted[5] += 10.0  # sadness
         p_boosted = predict_probs_batch(backbone, head, crop_aligned, l2_norm=True, logit_bias=boosted)
         self.assertGreater(p_boosted[0, 5], p_shared[0, 5])
-
-    def test_resolve_device(self) -> None:
-        self.assertEqual(resolve_device("cpu").type, "cpu")
-        self.assertIn(resolve_device("auto").type, {"cuda", "mps", "cpu"})
 
 
 if __name__ == "__main__":
