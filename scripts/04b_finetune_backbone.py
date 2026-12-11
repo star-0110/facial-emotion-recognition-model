@@ -20,25 +20,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.data.dataset import AffectNetYoloDataset, Fer2013FolderDataset, RafDbArrowDataset
-from src.data.preprocess import build_transform, harmonize
+from src.data.preprocess import build_train_transform, build_transform
 from src.model_loader import load_backbone, load_head
-
-
-def build_train_transform(cfg: dict[str, Any]) -> transforms.Compose:
-    """Build harmonized + train-time augmentation transform without destructive blur."""
-    crop_fraction = float(cfg.get("harmonize_crop_fraction", 0.7593))
-    size = int(cfg["image_size"])
-    mean = tuple(float(v) for v in cfg["mean"])
-    std = tuple(float(v) for v in cfg["std"])
-    return transforms.Compose([
-        transforms.Lambda(lambda img: harmonize(img, crop_fraction=crop_fraction)),
-        transforms.RandomHorizontalFlip(p=0.5),
-        transforms.RandomRotation(degrees=10),
-        transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
-        transforms.Resize((size, size), interpolation=transforms.InterpolationMode.BICUBIC),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=mean, std=std),
-    ])
 
 
 def evaluate(
@@ -74,6 +57,18 @@ def main() -> None:
     parser.add_argument("--patience", type=int, default=3)
     parser.add_argument("--include-fer2013", action="store_true")
     parser.add_argument("--include-affectnet", action="store_true")
+    parser.add_argument(
+        "--aug-preset",
+        choices=["baseline", "geom_photo", "domain", "full"],
+        default="full",
+        help="Train augmentation preset (see src.data.preprocess.build_train_transform).",
+    )
+    parser.add_argument("--label-smoothing", type=float, default=0.05)
+    parser.add_argument(
+        "--align-faces",
+        action="store_true",
+        help="Align faces with YuNet 2-eye similarity warp (fallback to harmonize) on train/val/test.",
+    )
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
@@ -81,6 +76,12 @@ def main() -> None:
     seed = int(cfg["seed"])
     torch.manual_seed(seed)
     np.random.seed(seed)
+
+    train_tf = build_train_transform(cfg, aug_preset=args.aug_preset, align_faces=args.align_faces)
+    eval_cfg = dict(cfg)
+    if args.align_faces:
+        eval_cfg["preprocess_mode"] = "aligned"
+    eval_tf = build_transform(eval_cfg)
 
     out_dir = PROJECT_ROOT / cfg["outputs_dir"]
     ft_dir = out_dir / "finetuned"
@@ -96,17 +97,17 @@ def main() -> None:
     te_clean_idx = json.loads((out_dir / "test_clean_indices.json").read_text(encoding="utf-8"))
 
     ds_dir = PROJECT_ROOT / cfg["dataset_path"]
-    train_ds: Any = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=build_train_transform(cfg)), tr_idx)
-    val_ds: Any = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=build_transform(cfg)), va_idx)
-    test_clean_ds = Subset(RafDbArrowDataset(ds_dir, "test", label_map_path, transform=build_transform(cfg)), te_clean_idx)
+    train_ds: Any = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=train_tf), tr_idx)
+    val_ds: Any = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=eval_tf), va_idx)
+    test_clean_ds = Subset(RafDbArrowDataset(ds_dir, "test", label_map_path, transform=eval_tf), te_clean_idx)
 
     y_tr_all = np.load(out_dir / "embeddings/harmonized/train_labels.npy")
     y_tr_sub = y_tr_all[np.array(tr_idx, dtype=np.int64)]
 
     if args.include_fer2013:
         fer_root = PROJECT_ROOT / "data/FER 2013 data/train"
-        fer_tr_full = Fer2013FolderDataset(fer_root, label_map_path, transform=build_train_transform(cfg))
-        fer_va_full = Fer2013FolderDataset(fer_root, label_map_path, transform=build_transform(cfg))
+        fer_tr_full = Fer2013FolderDataset(fer_root, label_map_path, transform=train_tf)
+        fer_va_full = Fer2013FolderDataset(fer_root, label_map_path, transform=eval_tf)
         assert len(fer_tr_full) == 28709, f"Expected 28709 FER2013 train images, got {len(fer_tr_full)}"
         dup_set = set(json.loads((out_dir / "fer_dup_indices.json").read_text(encoding="utf-8")))
         fer_labels = np.array([lbl for _, lbl in fer_tr_full.samples], dtype=np.int64)
@@ -119,7 +120,7 @@ def main() -> None:
     if args.include_affectnet:
         aff_root = PROJECT_ROOT / "data/YOLO_format"
         yolo_names = yaml.safe_load((aff_root / "data.yaml").read_text(encoding="utf-8"))["names"]
-        aff_tr_full = AffectNetYoloDataset(aff_root / "train", yolo_names, label_map_path, transform=build_train_transform(cfg))
+        aff_tr_full = AffectNetYoloDataset(aff_root / "train", yolo_names, label_map_path, transform=train_tf)
         aff_dup = set(json.loads((out_dir / "affectnet_dup_indices.json").read_text(encoding="utf-8")))
         aff_keep = [i for i in range(len(aff_tr_full)) if i not in aff_dup]
         aff_labels = np.array([lbl for _, lbl, _ in aff_tr_full.samples], dtype=np.int64)
@@ -135,8 +136,8 @@ def main() -> None:
 
     backbone = load_backbone(cfg)
     device = next(backbone.parameters()).device
-    if device.type == "cpu":
-        print("WARNING: No GPU (CUDA/MPS) detected; fine-tuning on CPU will be slow.")
+    if device.type != "cuda":
+        raise RuntimeError("Fine-tuning requires CUDA; run with .venv\\Scripts\\python.exe")
 
     # Unfreeze last two ConvNeXt stages + final norm
     for name, p in backbone.named_parameters():
@@ -148,12 +149,12 @@ def main() -> None:
         p.requires_grad_(True)
     l2_norm = bool(head_meta.get("l2_normalize", True))
 
-    # Class weights (1/sqrt(count)) without blur/heavy label smoothing
+    # Class weights (1/sqrt(count)) with configurable mild label smoothing
     counts = np.bincount(y_tr_sub, minlength=len(names))
     cw_np = 1.0 / np.sqrt(np.maximum(counts, 1))
     cw_np = cw_np / cw_np.mean()
     class_weights = torch.tensor(cw_np, dtype=torch.float32, device=device)
-    criterion = nn.CrossEntropyLoss(weight=class_weights)
+    criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=args.label_smoothing)
 
     param_groups = [
         {"params": [p for n, p in backbone.named_parameters() if n.startswith("stages.2.")], "lr": 7e-6},
@@ -162,8 +163,7 @@ def main() -> None:
     ]
     optimizer = torch.optim.AdamW(param_groups, weight_decay=1e-2)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
-    use_amp = device.type == "cuda"
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    scaler = torch.amp.GradScaler("cuda")
 
     start_epoch = 1
     best_f1 = -1.0
@@ -188,7 +188,7 @@ def main() -> None:
             bx = bx.to(device, non_blocking=True)
             by = by.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
-            with torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_amp):
+            with torch.amp.autocast("cuda", dtype=torch.float16):
                 emb = backbone(bx)
                 emb_f = F.normalize(emb.float(), dim=1) if l2_norm else emb.float()
                 loss = criterion(head(emb_f), by)
@@ -201,12 +201,7 @@ def main() -> None:
         y_va, p_va = evaluate(backbone, head, va_loader, device, l2_norm=l2_norm)
         va_acc = float(accuracy_score(y_va, p_va))
         va_f1 = float(f1_score(y_va, p_va, average="macro", zero_division=0))
-        if device.type == "cuda":
-            peak_gb = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
-        elif device.type == "mps":
-            peak_gb = torch.mps.current_allocated_memory() / (1024 ** 3)
-        else:
-            peak_gb = 0.0
+        peak_gb = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
         print(f"Epoch {epoch}: loss={total_loss / len(train_ds):.4f}, val_acc={va_acc:.4f}, val_f1={va_f1:.4f}, peak_vram={peak_gb:.2f} GB")
 
         if va_f1 > best_f1:
@@ -223,6 +218,9 @@ def main() -> None:
                     "class_names": names,
                     "epoch": epoch,
                     "val_macro_f1": round(best_f1, 4),
+                    "aug_preset": args.aug_preset,
+                    "label_smoothing": args.label_smoothing,
+                    "preprocess_mode": eval_cfg.get("preprocess_mode", "harmonized"),
                     "backbone_state_dict": {k: v.cpu() for k, v in backbone.state_dict().items()},
                     "head_state_dict": {k: v.cpu() for k, v in head.state_dict().items()},
                 },
