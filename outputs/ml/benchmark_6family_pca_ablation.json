@@ -1,0 +1,3916 @@
+{
+  "metadata": {
+    "seed": 42,
+    "n_splits": 5,
+    "modes": [
+      "harmonized"
+    ],
+    "models": [
+      "calibrated_linear_svc",
+      "cosine_knn",
+      "extra_trees",
+      "lightgbm",
+      "logistic_regression",
+      "random_forest",
+      "rbf_svm",
+      "shrinkage_lda",
+      "xgboost"
+    ],
+    "preprocess": [
+      "l2",
+      "l2_pca",
+      "l2_svd",
+      "raw"
+    ],
+    "pca_components": [
+      128
+    ],
+    "sweep": false,
+    "include_fer2013": false,
+    "include_affectnet": false,
+    "include_head_val": false,
+    "test_clean_used": false,
+    "class_names": [
+      "anger",
+      "disgust",
+      "fear",
+      "happiness",
+      "neutral",
+      "sadness",
+      "surprise"
+    ],
+    "oof_probabilities_path": null,
+    "num_runs": 33
+  },
+  "runs": [
+    {
+      "run_id": "harmonized__raw__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7071576890191767,
+        "macro_f1": 0.4836860184537697,
+        "excl_neutral_accuracy": 0.6228034327748263,
+        "excl_neutral_macro_f1": 0.4191058887531842,
+        "per_class_recall": {
+          "anger": 0.6636950507224101,
+          "disgust": 0.005594405594405594,
+          "fear": 0.08070175438596491,
+          "happiness": 0.8815983175604627,
+          "neutral": 0.9565112345977289,
+          "sadness": 0.4754521963824289,
+          "surprise": 0.24922600619195046
+        },
+        "disgust_recall": 0.005594405594405594,
+        "fear_recall": 0.08070175438596491,
+        "confusion_matrix": [
+          [
+            2159,
+            0,
+            0,
+            610,
+            334,
+            128,
+            22
+          ],
+          [
+            337,
+            4,
+            0,
+            245,
+            75,
+            47,
+            7
+          ],
+          [
+            147,
+            0,
+            23,
+            66,
+            10,
+            23,
+            16
+          ],
+          [
+            306,
+            0,
+            0,
+            4192,
+            176,
+            63,
+            18
+          ],
+          [
+            45,
+            0,
+            0,
+            120,
+            3959,
+            8,
+            7
+          ],
+          [
+            550,
+            0,
+            0,
+            349,
+            100,
+            920,
+            16
+          ],
+          [
+            458,
+            1,
+            0,
+            312,
+            135,
+            64,
+            322
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 57.2049
+    },
+    {
+      "run_id": "harmonized__l2__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7066080371320386,
+        "macro_f1": 0.4840278376883684,
+        "excl_neutral_accuracy": 0.6225582345729465,
+        "excl_neutral_macro_f1": 0.4201650532540593,
+        "per_class_recall": {
+          "anger": 0.6667691361819859,
+          "disgust": 0.005594405594405594,
+          "fear": 0.08771929824561403,
+          "happiness": 0.8792849631966351,
+          "neutral": 0.9550616090843199,
+          "sadness": 0.47700258397932815,
+          "surprise": 0.24380804953560373
+        },
+        "disgust_recall": 0.005594405594405594,
+        "fear_recall": 0.08771929824561403,
+        "confusion_matrix": [
+          [
+            2169,
+            0,
+            0,
+            578,
+            345,
+            139,
+            22
+          ],
+          [
+            338,
+            4,
+            0,
+            234,
+            86,
+            47,
+            6
+          ],
+          [
+            142,
+            0,
+            25,
+            67,
+            11,
+            23,
+            17
+          ],
+          [
+            306,
+            0,
+            0,
+            4181,
+            177,
+            71,
+            20
+          ],
+          [
+            43,
+            0,
+            0,
+            125,
+            3953,
+            12,
+            6
+          ],
+          [
+            549,
+            0,
+            0,
+            347,
+            100,
+            923,
+            16
+          ],
+          [
+            462,
+            0,
+            0,
+            313,
+            136,
+            66,
+            315
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 59.7414
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6937217540002443,
+        "macro_f1": 0.47733026616096286,
+        "excl_neutral_accuracy": 0.6102165917449939,
+        "excl_neutral_macro_f1": 0.41453497370384884,
+        "per_class_recall": {
+          "anger": 0.6203504457423916,
+          "disgust": 0.011188811188811189,
+          "fear": 0.09473684210526316,
+          "happiness": 0.8948475289169295,
+          "neutral": 0.9405653539502296,
+          "sadness": 0.43669250645994834,
+          "surprise": 0.24226006191950464
+        },
+        "disgust_recall": 0.011188811188811189,
+        "fear_recall": 0.09473684210526316,
+        "confusion_matrix": [
+          [
+            2018,
+            0,
+            0,
+            776,
+            343,
+            91,
+            25
+          ],
+          [
+            291,
+            8,
+            0,
+            287,
+            73,
+            52,
+            4
+          ],
+          [
+            117,
+            0,
+            27,
+            94,
+            10,
+            19,
+            18
+          ],
+          [
+            251,
+            0,
+            0,
+            4255,
+            181,
+            47,
+            21
+          ],
+          [
+            64,
+            0,
+            0,
+            159,
+            3893,
+            16,
+            7
+          ],
+          [
+            516,
+            0,
+            0,
+            455,
+            103,
+            845,
+            16
+          ],
+          [
+            377,
+            0,
+            0,
+            408,
+            156,
+            38,
+            313
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 25.9016
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6978746793697325,
+        "macro_f1": 0.4811264751584967,
+        "excl_neutral_accuracy": 0.6152022885165509,
+        "excl_neutral_macro_f1": 0.4179130029422216,
+        "per_class_recall": {
+          "anger": 0.6151245004611128,
+          "disgust": 0.011188811188811189,
+          "fear": 0.08771929824561403,
+          "happiness": 0.90136698212408,
+          "neutral": 0.9422565837158734,
+          "sadness": 0.4537467700258398,
+          "surprise": 0.2546439628482972
+        },
+        "disgust_recall": 0.011188811188811189,
+        "fear_recall": 0.08771929824561403,
+        "confusion_matrix": [
+          [
+            2001,
+            0,
+            0,
+            793,
+            345,
+            87,
+            27
+          ],
+          [
+            280,
+            8,
+            0,
+            313,
+            69,
+            37,
+            8
+          ],
+          [
+            121,
+            0,
+            25,
+            86,
+            16,
+            16,
+            21
+          ],
+          [
+            230,
+            0,
+            0,
+            4286,
+            163,
+            54,
+            22
+          ],
+          [
+            58,
+            0,
+            0,
+            163,
+            3900,
+            8,
+            10
+          ],
+          [
+            489,
+            0,
+            0,
+            446,
+            102,
+            878,
+            20
+          ],
+          [
+            387,
+            0,
+            1,
+            413,
+            126,
+            36,
+            329
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 18.5391
+    },
+    {
+      "run_id": "harmonized__raw__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7914376450470257,
+        "macro_f1": 0.6308531300128237,
+        "excl_neutral_accuracy": 0.7277482631794033,
+        "excl_neutral_macro_f1": 0.57669120174161,
+        "per_class_recall": {
+          "anger": 0.7798954810943745,
+          "disgust": 0.12027972027972028,
+          "fear": 0.256140350877193,
+          "happiness": 0.8967402733964248,
+          "neutral": 0.9797052428122734,
+          "sadness": 0.6387596899224807,
+          "surprise": 0.5479876160990712
+        },
+        "disgust_recall": 0.12027972027972028,
+        "fear_recall": 0.256140350877193,
+        "confusion_matrix": [
+          [
+            2537,
+            21,
+            6,
+            318,
+            91,
+            201,
+            79
+          ],
+          [
+            346,
+            86,
+            1,
+            134,
+            16,
+            89,
+            43
+          ],
+          [
+            73,
+            7,
+            73,
+            39,
+            2,
+            36,
+            55
+          ],
+          [
+            301,
+            6,
+            1,
+            4264,
+            45,
+            91,
+            47
+          ],
+          [
+            41,
+            2,
+            0,
+            28,
+            4055,
+            12,
+            1
+          ],
+          [
+            449,
+            16,
+            2,
+            181,
+            20,
+            1236,
+            31
+          ],
+          [
+            358,
+            13,
+            5,
+            121,
+            35,
+            52,
+            708
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 802.9126
+    },
+    {
+      "run_id": "harmonized__l2__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.789971906681324,
+        "macro_f1": 0.6316748674373895,
+        "excl_neutral_accuracy": 0.7264405394360441,
+        "excl_neutral_macro_f1": 0.5780858953967765,
+        "per_class_recall": {
+          "anger": 0.7783584383645865,
+          "disgust": 0.12167832167832168,
+          "fear": 0.256140350877193,
+          "happiness": 0.892534174553102,
+          "neutral": 0.9777724087943948,
+          "sadness": 0.634625322997416,
+          "surprise": 0.5603715170278638
+        },
+        "disgust_recall": 0.12167832167832168,
+        "fear_recall": 0.256140350877193,
+        "confusion_matrix": [
+          [
+            2532,
+            23,
+            5,
+            333,
+            91,
+            180,
+            89
+          ],
+          [
+            347,
+            87,
+            0,
+            136,
+            20,
+            87,
+            38
+          ],
+          [
+            74,
+            4,
+            73,
+            40,
+            4,
+            38,
+            52
+          ],
+          [
+            309,
+            4,
+            1,
+            4244,
+            53,
+            93,
+            51
+          ],
+          [
+            44,
+            2,
+            0,
+            34,
+            4047,
+            10,
+            2
+          ],
+          [
+            455,
+            16,
+            2,
+            178,
+            21,
+            1228,
+            35
+          ],
+          [
+            352,
+            15,
+            3,
+            113,
+            28,
+            57,
+            724
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 547.3515
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.769207279833883,
+        "macro_f1": 0.6130643309271103,
+        "excl_neutral_accuracy": 0.7040457703310176,
+        "excl_neutral_macro_f1": 0.5619526098829538,
+        "per_class_recall": {
+          "anger": 0.7359360590224409,
+          "disgust": 0.13286713286713286,
+          "fear": 0.24210526315789474,
+          "happiness": 0.885173501577287,
+          "neutral": 0.9618265281468954,
+          "sadness": 0.6072351421188631,
+          "surprise": 0.5201238390092879
+        },
+        "disgust_recall": 0.13286713286713286,
+        "fear_recall": 0.24210526315789474,
+        "confusion_matrix": [
+          [
+            2394,
+            26,
+            8,
+            387,
+            163,
+            203,
+            72
+          ],
+          [
+            328,
+            95,
+            1,
+            139,
+            28,
+            94,
+            30
+          ],
+          [
+            74,
+            7,
+            69,
+            48,
+            3,
+            33,
+            51
+          ],
+          [
+            324,
+            6,
+            3,
+            4209,
+            80,
+            89,
+            44
+          ],
+          [
+            66,
+            3,
+            0,
+            58,
+            3981,
+            23,
+            8
+          ],
+          [
+            446,
+            19,
+            2,
+            215,
+            38,
+            1175,
+            40
+          ],
+          [
+            328,
+            10,
+            4,
+            160,
+            57,
+            61,
+            672
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 74.6952
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7735434224990839,
+        "macro_f1": 0.6161113645976763,
+        "excl_neutral_accuracy": 0.7104209235798937,
+        "excl_neutral_macro_f1": 0.5653790830215344,
+        "per_class_recall": {
+          "anger": 0.7451583154011682,
+          "disgust": 0.11468531468531469,
+          "fear": 0.25263157894736843,
+          "happiness": 0.8889589905362776,
+          "neutral": 0.9601352983812516,
+          "sadness": 0.6124031007751938,
+          "surprise": 0.5433436532507739
+        },
+        "disgust_recall": 0.11468531468531469,
+        "fear_recall": 0.25263157894736843,
+        "confusion_matrix": [
+          [
+            2424,
+            31,
+            5,
+            352,
+            155,
+            203,
+            83
+          ],
+          [
+            332,
+            82,
+            1,
+            154,
+            21,
+            91,
+            34
+          ],
+          [
+            74,
+            6,
+            72,
+            45,
+            3,
+            32,
+            53
+          ],
+          [
+            308,
+            6,
+            4,
+            4227,
+            81,
+            82,
+            47
+          ],
+          [
+            59,
+            1,
+            0,
+            63,
+            3974,
+            32,
+            10
+          ],
+          [
+            461,
+            20,
+            1,
+            196,
+            36,
+            1185,
+            36
+          ],
+          [
+            326,
+            10,
+            4,
+            144,
+            44,
+            62,
+            702
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 70.5093
+    },
+    {
+      "run_id": "harmonized__raw__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7179064370343227,
+        "macro_f1": 0.4918141929888539,
+        "excl_neutral_accuracy": 0.6335921536575398,
+        "excl_neutral_macro_f1": 0.42553757206356546,
+        "per_class_recall": {
+          "anger": 0.6941284967722102,
+          "disgust": 0.005594405594405594,
+          "fear": 0.07719298245614035,
+          "happiness": 0.8794952681388013,
+          "neutral": 0.9671418216960619,
+          "sadness": 0.4883720930232558,
+          "surprise": 0.26393188854489164
+        },
+        "disgust_recall": 0.005594405594405594,
+        "fear_recall": 0.07719298245614035,
+        "confusion_matrix": [
+          [
+            2258,
+            0,
+            0,
+            546,
+            301,
+            117,
+            31
+          ],
+          [
+            365,
+            4,
+            0,
+            218,
+            59,
+            53,
+            16
+          ],
+          [
+            136,
+            0,
+            22,
+            68,
+            11,
+            25,
+            23
+          ],
+          [
+            324,
+            0,
+            0,
+            4182,
+            166,
+            59,
+            24
+          ],
+          [
+            37,
+            0,
+            0,
+            90,
+            4003,
+            5,
+            4
+          ],
+          [
+            576,
+            0,
+            0,
+            311,
+            82,
+            945,
+            21
+          ],
+          [
+            467,
+            0,
+            0,
+            295,
+            122,
+            67,
+            341
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 268.0681
+    },
+    {
+      "run_id": "harmonized__l2__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7156467570538659,
+        "macro_f1": 0.4878357803144796,
+        "excl_neutral_accuracy": 0.6314671025745812,
+        "excl_neutral_macro_f1": 0.42093686408103864,
+        "per_class_recall": {
+          "anger": 0.6898247771288042,
+          "disgust": 0.006993006993006993,
+          "fear": 0.06315789473684211,
+          "happiness": 0.8794952681388013,
+          "neutral": 0.9644841749214786,
+          "sadness": 0.4764857881136951,
+          "surprise": 0.27476780185758515
+        },
+        "disgust_recall": 0.006993006993006993,
+        "fear_recall": 0.06315789473684211,
+        "confusion_matrix": [
+          [
+            2244,
+            0,
+            0,
+            551,
+            287,
+            141,
+            30
+          ],
+          [
+            368,
+            5,
+            0,
+            219,
+            60,
+            51,
+            12
+          ],
+          [
+            141,
+            0,
+            18,
+            65,
+            9,
+            27,
+            25
+          ],
+          [
+            324,
+            0,
+            0,
+            4182,
+            158,
+            72,
+            19
+          ],
+          [
+            46,
+            0,
+            0,
+            91,
+            3992,
+            7,
+            3
+          ],
+          [
+            588,
+            0,
+            0,
+            324,
+            82,
+            922,
+            19
+          ],
+          [
+            478,
+            0,
+            1,
+            271,
+            125,
+            62,
+            355
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 280.4505
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7012336631244657,
+        "macro_f1": 0.4791028929700621,
+        "excl_neutral_accuracy": 0.6206783816918676,
+        "excl_neutral_macro_f1": 0.416154174688796,
+        "per_class_recall": {
+          "anger": 0.6569320627113434,
+          "disgust": 0.006993006993006993,
+          "fear": 0.06666666666666667,
+          "happiness": 0.8826498422712934,
+          "neutral": 0.9393573326890553,
+          "sadness": 0.4640826873385013,
+          "surprise": 0.26160990712074306
+        },
+        "disgust_recall": 0.006993006993006993,
+        "fear_recall": 0.06666666666666667,
+        "confusion_matrix": [
+          [
+            2137,
+            0,
+            0,
+            657,
+            326,
+            108,
+            25
+          ],
+          [
+            325,
+            5,
+            0,
+            269,
+            63,
+            48,
+            5
+          ],
+          [
+            124,
+            0,
+            19,
+            83,
+            15,
+            22,
+            22
+          ],
+          [
+            306,
+            0,
+            0,
+            4197,
+            179,
+            56,
+            17
+          ],
+          [
+            72,
+            0,
+            0,
+            157,
+            3888,
+            13,
+            9
+          ],
+          [
+            528,
+            0,
+            0,
+            395,
+            97,
+            898,
+            17
+          ],
+          [
+            414,
+            0,
+            0,
+            352,
+            143,
+            45,
+            338
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 104.838
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7064858922682301,
+        "macro_f1": 0.49530737812024656,
+        "excl_neutral_accuracy": 0.6268083367388639,
+        "excl_neutral_macro_f1": 0.43347508645560745,
+        "per_class_recall": {
+          "anger": 0.6590839225330464,
+          "disgust": 0.005594405594405594,
+          "fear": 0.10877192982456141,
+          "happiness": 0.8862250262881177,
+          "neutral": 0.9420149794636385,
+          "sadness": 0.4640826873385013,
+          "surprise": 0.29256965944272445
+        },
+        "disgust_recall": 0.005594405594405594,
+        "fear_recall": 0.10877192982456141,
+        "confusion_matrix": [
+          [
+            2144,
+            0,
+            1,
+            670,
+            301,
+            107,
+            30
+          ],
+          [
+            317,
+            4,
+            0,
+            281,
+            52,
+            53,
+            8
+          ],
+          [
+            125,
+            0,
+            31,
+            71,
+            9,
+            25,
+            24
+          ],
+          [
+            294,
+            0,
+            0,
+            4214,
+            170,
+            55,
+            22
+          ],
+          [
+            70,
+            0,
+            0,
+            142,
+            3899,
+            19,
+            9
+          ],
+          [
+            516,
+            0,
+            0,
+            409,
+            96,
+            898,
+            16
+          ],
+          [
+            440,
+            0,
+            1,
+            315,
+            114,
+            44,
+            378
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 108.2926
+    },
+    {
+      "run_id": "harmonized__raw__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7849639672651765,
+        "macro_f1": 0.6298702530446373,
+        "excl_neutral_accuracy": 0.7198201879852881,
+        "excl_neutral_macro_f1": 0.5769046910719037,
+        "per_class_recall": {
+          "anger": 0.7706732247156471,
+          "disgust": 0.12167832167832168,
+          "fear": 0.2912280701754386,
+          "happiness": 0.892534174553102,
+          "neutral": 0.9775308045421599,
+          "sadness": 0.6155038759689923,
+          "surprise": 0.5379256965944272
+        },
+        "disgust_recall": 0.12167832167832168,
+        "fear_recall": 0.2912280701754386,
+        "confusion_matrix": [
+          [
+            2507,
+            23,
+            7,
+            331,
+            117,
+            188,
+            80
+          ],
+          [
+            346,
+            87,
+            1,
+            138,
+            19,
+            88,
+            36
+          ],
+          [
+            71,
+            6,
+            83,
+            37,
+            5,
+            32,
+            51
+          ],
+          [
+            315,
+            3,
+            3,
+            4244,
+            57,
+            86,
+            47
+          ],
+          [
+            44,
+            2,
+            0,
+            36,
+            4046,
+            10,
+            1
+          ],
+          [
+            463,
+            21,
+            3,
+            191,
+            30,
+            1191,
+            36
+          ],
+          [
+            343,
+            10,
+            9,
+            124,
+            38,
+            73,
+            695
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 92.6563
+    },
+    {
+      "run_id": "harmonized__l2__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.784841822401368,
+        "macro_f1": 0.6309357615477506,
+        "excl_neutral_accuracy": 0.7194115243154884,
+        "excl_neutral_macro_f1": 0.5778555377481137,
+        "per_class_recall": {
+          "anger": 0.7688287734399016,
+          "disgust": 0.13006993006993006,
+          "fear": 0.28421052631578947,
+          "happiness": 0.8912723449001052,
+          "neutral": 0.9782556172988645,
+          "sadness": 0.620671834625323,
+          "surprise": 0.5325077399380805
+        },
+        "disgust_recall": 0.13006993006993006,
+        "fear_recall": 0.28421052631578947,
+        "confusion_matrix": [
+          [
+            2501,
+            28,
+            8,
+            342,
+            118,
+            183,
+            73
+          ],
+          [
+            342,
+            93,
+            1,
+            135,
+            18,
+            85,
+            41
+          ],
+          [
+            71,
+            5,
+            81,
+            39,
+            4,
+            32,
+            53
+          ],
+          [
+            316,
+            4,
+            2,
+            4238,
+            53,
+            94,
+            48
+          ],
+          [
+            42,
+            1,
+            0,
+            34,
+            4049,
+            11,
+            2
+          ],
+          [
+            476,
+            18,
+            1,
+            185,
+            26,
+            1201,
+            28
+          ],
+          [
+            358,
+            10,
+            8,
+            133,
+            36,
+            59,
+            688
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 87.2542
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7627336020520337,
+        "macro_f1": 0.6023897148037152,
+        "excl_neutral_accuracy": 0.6962811606048223,
+        "excl_neutral_macro_f1": 0.5517168033576647,
+        "per_class_recall": {
+          "anger": 0.7297878881032893,
+          "disgust": 0.1076923076923077,
+          "fear": 0.24210526315789474,
+          "happiness": 0.8855941114616194,
+          "neutral": 0.9591688813723122,
+          "sadness": 0.592764857881137,
+          "surprise": 0.49613003095975233
+        },
+        "disgust_recall": 0.1076923076923077,
+        "fear_recall": 0.24210526315789474,
+        "confusion_matrix": [
+          [
+            2374,
+            17,
+            6,
+            408,
+            198,
+            182,
+            68
+          ],
+          [
+            322,
+            77,
+            0,
+            163,
+            39,
+            85,
+            29
+          ],
+          [
+            71,
+            5,
+            69,
+            52,
+            4,
+            31,
+            53
+          ],
+          [
+            316,
+            3,
+            4,
+            4211,
+            103,
+            80,
+            38
+          ],
+          [
+            68,
+            3,
+            0,
+            68,
+            3970,
+            20,
+            10
+          ],
+          [
+            444,
+            20,
+            2,
+            228,
+            54,
+            1147,
+            40
+          ],
+          [
+            342,
+            6,
+            6,
+            178,
+            72,
+            47,
+            641
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 26.8853
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7652986441920118,
+        "macro_f1": 0.607594158110928,
+        "excl_neutral_accuracy": 0.7011851246424193,
+        "excl_neutral_macro_f1": 0.5579490095330556,
+        "per_class_recall": {
+          "anger": 0.7316323393790347,
+          "disgust": 0.11328671328671329,
+          "fear": 0.24210526315789474,
+          "happiness": 0.8860147213459516,
+          "neutral": 0.9548200048320851,
+          "sadness": 0.5937984496124031,
+          "surprise": 0.531733746130031
+        },
+        "disgust_recall": 0.11328671328671329,
+        "fear_recall": 0.24210526315789474,
+        "confusion_matrix": [
+          [
+            2380,
+            32,
+            6,
+            377,
+            189,
+            198,
+            71
+          ],
+          [
+            326,
+            81,
+            1,
+            159,
+            35,
+            82,
+            31
+          ],
+          [
+            79,
+            7,
+            69,
+            47,
+            4,
+            31,
+            48
+          ],
+          [
+            299,
+            3,
+            4,
+            4213,
+            104,
+            84,
+            48
+          ],
+          [
+            66,
+            1,
+            0,
+            83,
+            3952,
+            29,
+            8
+          ],
+          [
+            463,
+            18,
+            2,
+            211,
+            56,
+            1149,
+            36
+          ],
+          [
+            334,
+            12,
+            4,
+            151,
+            53,
+            51,
+            687
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 20.9612
+    },
+    {
+      "run_id": "harmonized__l2__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8377916208623427,
+        "macro_f1": 0.7090807917051489,
+        "excl_neutral_accuracy": 0.7842255823457295,
+        "excl_neutral_macro_f1": 0.6624070938184303,
+        "per_class_recall": {
+          "anger": 0.7885029203811866,
+          "disgust": 0.2839160839160839,
+          "fear": 0.3368421052631579,
+          "happiness": 0.9261829652996846,
+          "neutral": 0.9961343319642426,
+          "sadness": 0.7235142118863049,
+          "surprise": 0.7174922600619195
+        },
+        "disgust_recall": 0.2839160839160839,
+        "fear_recall": 0.3368421052631579,
+        "confusion_matrix": [
+          [
+            2565,
+            62,
+            11,
+            250,
+            26,
+            223,
+            116
+          ],
+          [
+            249,
+            203,
+            1,
+            105,
+            3,
+            116,
+            38
+          ],
+          [
+            51,
+            9,
+            96,
+            35,
+            0,
+            33,
+            61
+          ],
+          [
+            198,
+            15,
+            5,
+            4404,
+            6,
+            75,
+            52
+          ],
+          [
+            9,
+            0,
+            1,
+            2,
+            4123,
+            3,
+            1
+          ],
+          [
+            332,
+            29,
+            1,
+            137,
+            1,
+            1400,
+            35
+          ],
+          [
+            207,
+            15,
+            10,
+            75,
+            12,
+            46,
+            927
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 262.2256
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7987052644436301,
+        "macro_f1": 0.6466508290116508,
+        "excl_neutral_accuracy": 0.7351859419697588,
+        "excl_neutral_macro_f1": 0.5935334042178213,
+        "per_class_recall": {
+          "anger": 0.724869351367968,
+          "disgust": 0.17202797202797201,
+          "fear": 0.256140350877193,
+          "happiness": 0.9116719242902208,
+          "neutral": 0.986470161874849,
+          "sadness": 0.6428940568475452,
+          "surprise": 0.6671826625386997
+        },
+        "disgust_recall": 0.17202797202797201,
+        "fear_recall": 0.256140350877193,
+        "confusion_matrix": [
+          [
+            2358,
+            48,
+            14,
+            357,
+            80,
+            257,
+            139
+          ],
+          [
+            314,
+            123,
+            0,
+            114,
+            15,
+            100,
+            49
+          ],
+          [
+            48,
+            10,
+            73,
+            46,
+            1,
+            38,
+            69
+          ],
+          [
+            217,
+            16,
+            6,
+            4335,
+            35,
+            91,
+            55
+          ],
+          [
+            27,
+            1,
+            0,
+            14,
+            4083,
+            11,
+            3
+          ],
+          [
+            401,
+            33,
+            0,
+            191,
+            21,
+            1244,
+            45
+          ],
+          [
+            242,
+            10,
+            5,
+            98,
+            24,
+            51,
+            862
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 73.1846
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8004763649688531,
+        "macro_f1": 0.6504101852420837,
+        "excl_neutral_accuracy": 0.7369840621168778,
+        "excl_neutral_macro_f1": 0.5970337840319093,
+        "per_class_recall": {
+          "anger": 0.7257915770058407,
+          "disgust": 0.17902097902097902,
+          "fear": 0.26666666666666666,
+          "happiness": 0.9118822292323869,
+          "neutral": 0.9881613916404929,
+          "sadness": 0.6459948320413437,
+          "surprise": 0.6702786377708978
+        },
+        "disgust_recall": 0.17902097902097902,
+        "fear_recall": 0.26666666666666666,
+        "confusion_matrix": [
+          [
+            2361,
+            51,
+            16,
+            358,
+            64,
+            265,
+            138
+          ],
+          [
+            319,
+            128,
+            1,
+            111,
+            14,
+            94,
+            48
+          ],
+          [
+            42,
+            12,
+            76,
+            45,
+            2,
+            38,
+            70
+          ],
+          [
+            220,
+            15,
+            5,
+            4336,
+            26,
+            90,
+            63
+          ],
+          [
+            22,
+            1,
+            0,
+            14,
+            4090,
+            9,
+            3
+          ],
+          [
+            400,
+            33,
+            0,
+            189,
+            15,
+            1250,
+            48
+          ],
+          [
+            238,
+            11,
+            5,
+            96,
+            24,
+            52,
+            866
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 34.9738
+    },
+    {
+      "run_id": "harmonized__l2__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6811408330279711,
+        "macro_f1": 0.5462214842171456,
+        "excl_neutral_accuracy": 0.6277891295463833,
+        "excl_neutral_macro_f1": 0.5080493111908208,
+        "per_class_recall": {
+          "anger": 0.572087304027052,
+          "disgust": 0.08671328671328671,
+          "fear": 0.3684210526315789,
+          "happiness": 0.8590956887486856,
+          "neutral": 0.8388499637593622,
+          "sadness": 0.5426356589147286,
+          "surprise": 0.40092879256965946
+        },
+        "disgust_recall": 0.08671328671328671,
+        "fear_recall": 0.3684210526315789,
+        "confusion_matrix": [
+          [
+            1861,
+            34,
+            33,
+            710,
+            282,
+            221,
+            112
+          ],
+          [
+            216,
+            62,
+            4,
+            241,
+            68,
+            82,
+            42
+          ],
+          [
+            39,
+            2,
+            105,
+            58,
+            8,
+            29,
+            44
+          ],
+          [
+            304,
+            8,
+            8,
+            4085,
+            171,
+            97,
+            82
+          ],
+          [
+            183,
+            6,
+            0,
+            403,
+            3472,
+            39,
+            36
+          ],
+          [
+            374,
+            23,
+            4,
+            345,
+            72,
+            1050,
+            67
+          ],
+          [
+            252,
+            22,
+            21,
+            290,
+            92,
+            97,
+            518
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 11.4667
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6851105411017466,
+        "macro_f1": 0.5439768469285972,
+        "excl_neutral_accuracy": 0.6141397629750716,
+        "excl_neutral_macro_f1": 0.5038858141429642,
+        "per_class_recall": {
+          "anger": 0.5874577313249308,
+          "disgust": 0.07412587412587412,
+          "fear": 0.3157894736842105,
+          "happiness": 0.8086225026288117,
+          "neutral": 0.8949021502778449,
+          "sadness": 0.5493540051679586,
+          "surprise": 0.42724458204334365
+        },
+        "disgust_recall": 0.07412587412587412,
+        "fear_recall": 0.3157894736842105,
+        "confusion_matrix": [
+          [
+            1911,
+            23,
+            20,
+            559,
+            401,
+            212,
+            127
+          ],
+          [
+            218,
+            53,
+            1,
+            213,
+            95,
+            83,
+            52
+          ],
+          [
+            58,
+            2,
+            90,
+            45,
+            15,
+            27,
+            48
+          ],
+          [
+            353,
+            9,
+            7,
+            3845,
+            307,
+            126,
+            108
+          ],
+          [
+            133,
+            1,
+            0,
+            230,
+            3704,
+            34,
+            37
+          ],
+          [
+            373,
+            15,
+            1,
+            278,
+            128,
+            1063,
+            77
+          ],
+          [
+            246,
+            12,
+            12,
+            229,
+            158,
+            83,
+            552
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 19.1119
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6865152070355441,
+        "macro_f1": 0.5472118090021878,
+        "excl_neutral_accuracy": 0.6234572946465059,
+        "excl_neutral_macro_f1": 0.5060431716860458,
+        "per_class_recall": {
+          "anger": 0.5757762065785429,
+          "disgust": 0.08811188811188811,
+          "fear": 0.34035087719298246,
+          "happiness": 0.8391167192429022,
+          "neutral": 0.8729161633244745,
+          "sadness": 0.5483204134366925,
+          "surprise": 0.42105263157894735
+        },
+        "disgust_recall": 0.08811188811188811,
+        "fear_recall": 0.34035087719298246,
+        "confusion_matrix": [
+          [
+            1873,
+            30,
+            33,
+            664,
+            304,
+            226,
+            123
+          ],
+          [
+            222,
+            63,
+            3,
+            225,
+            78,
+            81,
+            43
+          ],
+          [
+            46,
+            1,
+            97,
+            60,
+            8,
+            32,
+            41
+          ],
+          [
+            326,
+            10,
+            8,
+            3990,
+            216,
+            108,
+            97
+          ],
+          [
+            155,
+            3,
+            0,
+            296,
+            3613,
+            40,
+            32
+          ],
+          [
+            369,
+            22,
+            6,
+            314,
+            90,
+            1061,
+            73
+          ],
+          [
+            245,
+            21,
+            20,
+            264,
+            110,
+            88,
+            544
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 14.2233
+    },
+    {
+      "run_id": "harmonized__raw__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6811408330279711,
+        "macro_f1": 0.5462214842171456,
+        "excl_neutral_accuracy": 0.6277891295463833,
+        "excl_neutral_macro_f1": 0.5080493111908208,
+        "per_class_recall": {
+          "anger": 0.572087304027052,
+          "disgust": 0.08671328671328671,
+          "fear": 0.3684210526315789,
+          "happiness": 0.8590956887486856,
+          "neutral": 0.8388499637593622,
+          "sadness": 0.5426356589147286,
+          "surprise": 0.40092879256965946
+        },
+        "disgust_recall": 0.08671328671328671,
+        "fear_recall": 0.3684210526315789,
+        "confusion_matrix": [
+          [
+            1861,
+            34,
+            33,
+            710,
+            282,
+            221,
+            112
+          ],
+          [
+            216,
+            62,
+            4,
+            241,
+            68,
+            82,
+            42
+          ],
+          [
+            39,
+            2,
+            105,
+            58,
+            8,
+            29,
+            44
+          ],
+          [
+            304,
+            8,
+            8,
+            4085,
+            171,
+            97,
+            82
+          ],
+          [
+            183,
+            6,
+            0,
+            403,
+            3472,
+            39,
+            36
+          ],
+          [
+            374,
+            23,
+            4,
+            345,
+            72,
+            1050,
+            67
+          ],
+          [
+            252,
+            22,
+            21,
+            290,
+            92,
+            97,
+            518
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 9.3164
+    },
+    {
+      "run_id": "harmonized__l2__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8194698912910712,
+        "macro_f1": 0.6748082763442838,
+        "excl_neutral_accuracy": 0.7612586841029833,
+        "excl_neutral_macro_f1": 0.625478998103418,
+        "per_class_recall": {
+          "anger": 0.7808177067322472,
+          "disgust": 0.1972027972027972,
+          "fear": 0.28771929824561404,
+          "happiness": 0.9175604626708728,
+          "neutral": 0.9915438511717807,
+          "sadness": 0.6842377260981912,
+          "surprise": 0.6687306501547987
+        },
+        "disgust_recall": 0.1972027972027972,
+        "fear_recall": 0.28771929824561404,
+        "confusion_matrix": [
+          [
+            2540,
+            42,
+            10,
+            268,
+            73,
+            222,
+            98
+          ],
+          [
+            296,
+            141,
+            1,
+            118,
+            19,
+            99,
+            41
+          ],
+          [
+            53,
+            10,
+            82,
+            42,
+            1,
+            35,
+            62
+          ],
+          [
+            229,
+            10,
+            3,
+            4363,
+            31,
+            67,
+            52
+          ],
+          [
+            10,
+            0,
+            0,
+            10,
+            4104,
+            12,
+            3
+          ],
+          [
+            368,
+            24,
+            0,
+            161,
+            14,
+            1324,
+            44
+          ],
+          [
+            239,
+            11,
+            5,
+            90,
+            30,
+            53,
+            864
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 32.8283
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8062782459997557,
+        "macro_f1": 0.6796502901233107,
+        "excl_neutral_accuracy": 0.7469554556599918,
+        "excl_neutral_macro_f1": 0.6317868102612388,
+        "per_class_recall": {
+          "anger": 0.7260989855517983,
+          "disgust": 0.27972027972027974,
+          "fear": 0.3894736842105263,
+          "happiness": 0.8992639327024186,
+          "neutral": 0.9816380768301523,
+          "sadness": 0.6656330749354005,
+          "surprise": 0.6981424148606811
+        },
+        "disgust_recall": 0.27972027972027974,
+        "fear_recall": 0.3894736842105263,
+        "confusion_matrix": [
+          [
+            2362,
+            91,
+            35,
+            285,
+            49,
+            272,
+            159
+          ],
+          [
+            268,
+            200,
+            3,
+            89,
+            7,
+            99,
+            49
+          ],
+          [
+            38,
+            12,
+            111,
+            39,
+            1,
+            27,
+            57
+          ],
+          [
+            262,
+            34,
+            16,
+            4276,
+            21,
+            89,
+            57
+          ],
+          [
+            40,
+            3,
+            1,
+            14,
+            4063,
+            13,
+            5
+          ],
+          [
+            363,
+            61,
+            11,
+            154,
+            15,
+            1288,
+            43
+          ],
+          [
+            217,
+            16,
+            18,
+            76,
+            15,
+            48,
+            902
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 35.1189
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7963234395993648,
+        "macro_f1": 0.6430222689650315,
+        "excl_neutral_accuracy": 0.7325704944830405,
+        "excl_neutral_macro_f1": 0.5908624718238359,
+        "per_class_recall": {
+          "anger": 0.7353212419305256,
+          "disgust": 0.15804195804195803,
+          "fear": 0.2596491228070175,
+          "happiness": 0.9034700315457413,
+          "neutral": 0.9847789321092051,
+          "sadness": 0.6475452196382429,
+          "surprise": 0.6462848297213623
+        },
+        "disgust_recall": 0.15804195804195803,
+        "fear_recall": 0.2596491228070175,
+        "confusion_matrix": [
+          [
+            2392,
+            48,
+            15,
+            311,
+            114,
+            257,
+            116
+          ],
+          [
+            324,
+            113,
+            1,
+            112,
+            22,
+            99,
+            44
+          ],
+          [
+            47,
+            13,
+            74,
+            45,
+            3,
+            38,
+            65
+          ],
+          [
+            246,
+            12,
+            4,
+            4296,
+            52,
+            81,
+            64
+          ],
+          [
+            24,
+            0,
+            0,
+            20,
+            4076,
+            14,
+            5
+          ],
+          [
+            406,
+            29,
+            1,
+            179,
+            17,
+            1253,
+            50
+          ],
+          [
+            263,
+            8,
+            4,
+            93,
+            33,
+            56,
+            835
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 15.8727
+    },
+    {
+      "run_id": "harmonized__raw__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.791743007206547,
+        "macro_f1": 0.6707705389745042,
+        "excl_neutral_accuracy": 0.7308541070698815,
+        "excl_neutral_macro_f1": 0.6227867656471134,
+        "per_class_recall": {
+          "anger": 0.6723024900092223,
+          "disgust": 0.41818181818181815,
+          "fear": 0.43859649122807015,
+          "happiness": 0.8691903259726603,
+          "neutral": 0.9717323024885238,
+          "sadness": 0.6775193798449612,
+          "surprise": 0.6865325077399381
+        },
+        "disgust_recall": 0.41818181818181815,
+        "fear_recall": 0.43859649122807015,
+        "confusion_matrix": [
+          [
+            2187,
+            236,
+            50,
+            272,
+            24,
+            309,
+            175
+          ],
+          [
+            189,
+            299,
+            7,
+            73,
+            1,
+            110,
+            36
+          ],
+          [
+            40,
+            19,
+            125,
+            23,
+            0,
+            30,
+            48
+          ],
+          [
+            263,
+            94,
+            37,
+            4133,
+            3,
+            137,
+            88
+          ],
+          [
+            36,
+            11,
+            5,
+            18,
+            4022,
+            19,
+            28
+          ],
+          [
+            283,
+            128,
+            28,
+            129,
+            4,
+            1311,
+            52
+          ],
+          [
+            165,
+            50,
+            54,
+            77,
+            5,
+            54,
+            887
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 217.4846
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__rbf_svm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "rbf_svm",
+      "model_family": "kernel",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.812263344326371,
+        "macro_f1": 0.6702880962882859,
+        "excl_neutral_accuracy": 0.7543931344503474,
+        "excl_neutral_macro_f1": 0.6213496628342711,
+        "per_class_recall": {
+          "anger": 0.7897325545650169,
+          "disgust": 0.1888111888111888,
+          "fear": 0.3087719298245614,
+          "happiness": 0.8937960042060988,
+          "neutral": 0.9833293065957961,
+          "sadness": 0.6821705426356589,
+          "surprise": 0.6718266253869969
+        },
+        "disgust_recall": 0.1888111888111888,
+        "fear_recall": 0.3087719298245614,
+        "confusion_matrix": [
+          [
+            2569,
+            39,
+            10,
+            247,
+            61,
+            214,
+            113
+          ],
+          [
+            297,
+            135,
+            3,
+            111,
+            15,
+            104,
+            50
+          ],
+          [
+            52,
+            9,
+            88,
+            36,
+            1,
+            30,
+            69
+          ],
+          [
+            298,
+            10,
+            7,
+            4250,
+            35,
+            86,
+            69
+          ],
+          [
+            32,
+            1,
+            0,
+            16,
+            4070,
+            14,
+            6
+          ],
+          [
+            395,
+            28,
+            1,
+            140,
+            7,
+            1320,
+            44
+          ],
+          [
+            247,
+            17,
+            8,
+            70,
+            36,
+            46,
+            868
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 243.1046
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__rbf_svm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "rbf_svm",
+      "model_family": "kernel",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8148283864663491,
+        "macro_f1": 0.6687404139439848,
+        "excl_neutral_accuracy": 0.7564364527993461,
+        "excl_neutral_macro_f1": 0.6182049186900754,
+        "per_class_recall": {
+          "anger": 0.7909621887488473,
+          "disgust": 0.18041958041958042,
+          "fear": 0.2982456140350877,
+          "happiness": 0.900105152471083,
+          "neutral": 0.9874365788837883,
+          "sadness": 0.6801033591731266,
+          "surprise": 0.6749226006191951
+        },
+        "disgust_recall": 0.18041958041958042,
+        "fear_recall": 0.2982456140350877,
+        "confusion_matrix": [
+          [
+            2573,
+            37,
+            13,
+            248,
+            48,
+            221,
+            113
+          ],
+          [
+            316,
+            129,
+            2,
+            107,
+            11,
+            104,
+            46
+          ],
+          [
+            52,
+            9,
+            85,
+            37,
+            1,
+            32,
+            69
+          ],
+          [
+            288,
+            8,
+            7,
+            4280,
+            25,
+            85,
+            62
+          ],
+          [
+            25,
+            1,
+            0,
+            13,
+            4087,
+            10,
+            3
+          ],
+          [
+            390,
+            26,
+            0,
+            150,
+            10,
+            1316,
+            43
+          ],
+          [
+            239,
+            14,
+            11,
+            77,
+            31,
+            48,
+            872
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 216.9898
+    },
+    {
+      "run_id": "harmonized__l2__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8291804079638451,
+        "macro_f1": 0.7211091493489862,
+        "excl_neutral_accuracy": 0.7736003269309358,
+        "excl_neutral_macro_f1": 0.676380317807376,
+        "per_class_recall": {
+          "anger": 0.7863510605594836,
+          "disgust": 0.45734265734265733,
+          "fear": 0.4842105263157895,
+          "happiness": 0.8832807570977917,
+          "neutral": 0.9934766851896594,
+          "sadness": 0.6811369509043927,
+          "surprise": 0.7151702786377709
+        },
+        "disgust_recall": 0.45734265734265733,
+        "fear_recall": 0.4842105263157895,
+        "confusion_matrix": [
+          [
+            2558,
+            164,
+            51,
+            173,
+            7,
+            189,
+            111
+          ],
+          [
+            206,
+            327,
+            3,
+            76,
+            0,
+            76,
+            27
+          ],
+          [
+            38,
+            17,
+            138,
+            23,
+            0,
+            23,
+            46
+          ],
+          [
+            321,
+            53,
+            14,
+            4200,
+            5,
+            86,
+            76
+          ],
+          [
+            17,
+            0,
+            2,
+            2,
+            4112,
+            4,
+            2
+          ],
+          [
+            365,
+            95,
+            14,
+            101,
+            2,
+            1318,
+            40
+          ],
+          [
+            208,
+            29,
+            42,
+            55,
+            3,
+            31,
+            924
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 18.5854
+    },
+    {
+      "run_id": "harmonized__l2_pca_k128__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7770856235495297,
+        "macro_f1": 0.6521836932907032,
+        "excl_neutral_accuracy": 0.7111565181855333,
+        "excl_neutral_macro_f1": 0.6030277210675826,
+        "per_class_recall": {
+          "anger": 0.7101137411620043,
+          "disgust": 0.3328671328671329,
+          "fear": 0.48771929824561405,
+          "happiness": 0.8515247108307045,
+          "neutral": 0.9719739067407587,
+          "sadness": 0.6020671834625323,
+          "surprise": 0.6191950464396285
+        },
+        "disgust_recall": 0.3328671328671329,
+        "fear_recall": 0.48771929824561405,
+        "confusion_matrix": [
+          [
+            2310,
+            126,
+            130,
+            247,
+            81,
+            240,
+            119
+          ],
+          [
+            257,
+            238,
+            6,
+            101,
+            14,
+            58,
+            41
+          ],
+          [
+            34,
+            19,
+            139,
+            28,
+            5,
+            18,
+            42
+          ],
+          [
+            339,
+            39,
+            27,
+            4049,
+            44,
+            126,
+            131
+          ],
+          [
+            50,
+            4,
+            0,
+            23,
+            4023,
+            19,
+            20
+          ],
+          [
+            412,
+            126,
+            18,
+            145,
+            18,
+            1165,
+            51
+          ],
+          [
+            274,
+            22,
+            60,
+            68,
+            24,
+            44,
+            800
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 17.7416
+    },
+    {
+      "run_id": "harmonized__l2_svd_k128__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7786735067790399,
+        "macro_f1": 0.6531842218949828,
+        "excl_neutral_accuracy": 0.7127094401307724,
+        "excl_neutral_macro_f1": 0.6037072880392679,
+        "per_class_recall": {
+          "anger": 0.7162619120811559,
+          "disgust": 0.33706293706293705,
+          "fear": 0.4807017543859649,
+          "happiness": 0.8540483701366982,
+          "neutral": 0.9736651365064025,
+          "sadness": 0.59328165374677,
+          "surprise": 0.621517027863777
+        },
+        "disgust_recall": 0.33706293706293705,
+        "fear_recall": 0.4807017543859649,
+        "confusion_matrix": [
+          [
+            2330,
+            118,
+            119,
+            246,
+            80,
+            236,
+            124
+          ],
+          [
+            256,
+            241,
+            8,
+            97,
+            8,
+            63,
+            42
+          ],
+          [
+            31,
+            18,
+            137,
+            29,
+            5,
+            21,
+            44
+          ],
+          [
+            341,
+            39,
+            24,
+            4061,
+            36,
+            120,
+            134
+          ],
+          [
+            48,
+            5,
+            1,
+            16,
+            4030,
+            21,
+            18
+          ],
+          [
+            423,
+            135,
+            17,
+            144,
+            16,
+            1148,
+            52
+          ],
+          [
+            273,
+            21,
+            62,
+            66,
+            24,
+            43,
+            803
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 9.6415
+    },
+    {
+      "run_id": "harmonized__raw__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8302797117381214,
+        "macro_f1": 0.7244696411360344,
+        "excl_neutral_accuracy": 0.774989783408255,
+        "excl_neutral_macro_f1": 0.6801580427939613,
+        "per_class_recall": {
+          "anger": 0.7924992314786351,
+          "disgust": 0.46153846153846156,
+          "fear": 0.4982456140350877,
+          "happiness": 0.882229232386961,
+          "neutral": 0.9937182894418942,
+          "sadness": 0.6806201550387597,
+          "surprise": 0.7120743034055728
+        },
+        "disgust_recall": 0.46153846153846156,
+        "fear_recall": 0.4982456140350877,
+        "confusion_matrix": [
+          [
+            2578,
+            162,
+            50,
+            169,
+            5,
+            183,
+            106
+          ],
+          [
+            209,
+            330,
+            4,
+            75,
+            0,
+            75,
+            22
+          ],
+          [
+            39,
+            14,
+            142,
+            22,
+            0,
+            25,
+            43
+          ],
+          [
+            328,
+            56,
+            17,
+            4195,
+            5,
+            86,
+            68
+          ],
+          [
+            18,
+            0,
+            2,
+            2,
+            4113,
+            2,
+            2
+          ],
+          [
+            373,
+            93,
+            13,
+            100,
+            1,
+            1317,
+            38
+          ],
+          [
+            215,
+            29,
+            39,
+            56,
+            2,
+            31,
+            920
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 16.5274
+    }
+  ],
+  "leaderboard": [
+    {
+      "rank": 1,
+      "run_id": "harmonized__raw__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.7244696411360344,
+      "accuracy": 0.8302797117381214,
+      "excl_neutral_macro_f1": 0.6801580427939613,
+      "disgust_recall": 0.46153846153846156,
+      "fear_recall": 0.4982456140350877
+    },
+    {
+      "rank": 2,
+      "run_id": "harmonized__l2__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.7211091493489862,
+      "accuracy": 0.8291804079638451,
+      "excl_neutral_macro_f1": 0.676380317807376,
+      "disgust_recall": 0.45734265734265733,
+      "fear_recall": 0.4842105263157895
+    },
+    {
+      "rank": 3,
+      "run_id": "harmonized__l2__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.7090807917051489,
+      "accuracy": 0.8377916208623427,
+      "excl_neutral_macro_f1": 0.6624070938184303,
+      "disgust_recall": 0.2839160839160839,
+      "fear_recall": 0.3368421052631579
+    },
+    {
+      "rank": 4,
+      "run_id": "harmonized__l2_pca_k128__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6796502901233107,
+      "accuracy": 0.8062782459997557,
+      "excl_neutral_macro_f1": 0.6317868102612388,
+      "disgust_recall": 0.27972027972027974,
+      "fear_recall": 0.3894736842105263
+    },
+    {
+      "rank": 5,
+      "run_id": "harmonized__l2__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6748082763442838,
+      "accuracy": 0.8194698912910712,
+      "excl_neutral_macro_f1": 0.625478998103418,
+      "disgust_recall": 0.1972027972027972,
+      "fear_recall": 0.28771929824561404
+    },
+    {
+      "rank": 6,
+      "run_id": "harmonized__raw__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6707705389745042,
+      "accuracy": 0.791743007206547,
+      "excl_neutral_macro_f1": 0.6227867656471134,
+      "disgust_recall": 0.41818181818181815,
+      "fear_recall": 0.43859649122807015
+    },
+    {
+      "rank": 7,
+      "run_id": "harmonized__l2_pca_k128__rbf_svm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "rbf_svm",
+      "model_family": "kernel",
+      "model_params": {},
+      "macro_f1": 0.6702880962882859,
+      "accuracy": 0.812263344326371,
+      "excl_neutral_macro_f1": 0.6213496628342711,
+      "disgust_recall": 0.1888111888111888,
+      "fear_recall": 0.3087719298245614
+    },
+    {
+      "rank": 8,
+      "run_id": "harmonized__l2_svd_k128__rbf_svm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "rbf_svm",
+      "model_family": "kernel",
+      "model_params": {},
+      "macro_f1": 0.6687404139439848,
+      "accuracy": 0.8148283864663491,
+      "excl_neutral_macro_f1": 0.6182049186900754,
+      "disgust_recall": 0.18041958041958042,
+      "fear_recall": 0.2982456140350877
+    },
+    {
+      "rank": 9,
+      "run_id": "harmonized__l2_svd_k128__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.6531842218949828,
+      "accuracy": 0.7786735067790399,
+      "excl_neutral_macro_f1": 0.6037072880392679,
+      "disgust_recall": 0.33706293706293705,
+      "fear_recall": 0.4807017543859649
+    },
+    {
+      "rank": 10,
+      "run_id": "harmonized__l2_pca_k128__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.6521836932907032,
+      "accuracy": 0.7770856235495297,
+      "excl_neutral_macro_f1": 0.6030277210675826,
+      "disgust_recall": 0.3328671328671329,
+      "fear_recall": 0.48771929824561405
+    },
+    {
+      "rank": 11,
+      "run_id": "harmonized__l2_svd_k128__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6504101852420837,
+      "accuracy": 0.8004763649688531,
+      "excl_neutral_macro_f1": 0.5970337840319093,
+      "disgust_recall": 0.17902097902097902,
+      "fear_recall": 0.26666666666666666
+    },
+    {
+      "rank": 12,
+      "run_id": "harmonized__l2_pca_k128__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6466508290116508,
+      "accuracy": 0.7987052644436301,
+      "excl_neutral_macro_f1": 0.5935334042178213,
+      "disgust_recall": 0.17202797202797201,
+      "fear_recall": 0.256140350877193
+    },
+    {
+      "rank": 13,
+      "run_id": "harmonized__l2_svd_k128__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6430222689650315,
+      "accuracy": 0.7963234395993648,
+      "excl_neutral_macro_f1": 0.5908624718238359,
+      "disgust_recall": 0.15804195804195803,
+      "fear_recall": 0.2596491228070175
+    },
+    {
+      "rank": 14,
+      "run_id": "harmonized__l2__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.6316748674373895,
+      "accuracy": 0.789971906681324,
+      "excl_neutral_macro_f1": 0.5780858953967765,
+      "disgust_recall": 0.12167832167832168,
+      "fear_recall": 0.256140350877193
+    },
+    {
+      "rank": 15,
+      "run_id": "harmonized__l2__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "macro_f1": 0.6309357615477506,
+      "accuracy": 0.784841822401368,
+      "excl_neutral_macro_f1": 0.5778555377481137,
+      "disgust_recall": 0.13006993006993006,
+      "fear_recall": 0.28421052631578947
+    },
+    {
+      "rank": 16,
+      "run_id": "harmonized__raw__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.6308531300128237,
+      "accuracy": 0.7914376450470257,
+      "excl_neutral_macro_f1": 0.57669120174161,
+      "disgust_recall": 0.12027972027972028,
+      "fear_recall": 0.256140350877193
+    },
+    {
+      "rank": 17,
+      "run_id": "harmonized__raw__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "macro_f1": 0.6298702530446373,
+      "accuracy": 0.7849639672651765,
+      "excl_neutral_macro_f1": 0.5769046910719037,
+      "disgust_recall": 0.12167832167832168,
+      "fear_recall": 0.2912280701754386
+    },
+    {
+      "rank": 18,
+      "run_id": "harmonized__l2_svd_k128__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.6161113645976763,
+      "accuracy": 0.7735434224990839,
+      "excl_neutral_macro_f1": 0.5653790830215344,
+      "disgust_recall": 0.11468531468531469,
+      "fear_recall": 0.25263157894736843
+    },
+    {
+      "rank": 19,
+      "run_id": "harmonized__l2_pca_k128__lightgbm__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "lightgbm",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.6130643309271103,
+      "accuracy": 0.769207279833883,
+      "excl_neutral_macro_f1": 0.5619526098829538,
+      "disgust_recall": 0.13286713286713286,
+      "fear_recall": 0.24210526315789474
+    },
+    {
+      "rank": 20,
+      "run_id": "harmonized__l2_svd_k128__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "macro_f1": 0.607594158110928,
+      "accuracy": 0.7652986441920118,
+      "excl_neutral_macro_f1": 0.5579490095330556,
+      "disgust_recall": 0.11328671328671329,
+      "fear_recall": 0.24210526315789474
+    },
+    {
+      "rank": 21,
+      "run_id": "harmonized__l2_pca_k128__xgboost__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "xgboost",
+      "model_family": "boosting_ensemble",
+      "model_params": {
+        "device": "cuda",
+        "n_jobs": 3
+      },
+      "macro_f1": 0.6023897148037152,
+      "accuracy": 0.7627336020520337,
+      "excl_neutral_macro_f1": 0.5517168033576647,
+      "disgust_recall": 0.1076923076923077,
+      "fear_recall": 0.24210526315789474
+    },
+    {
+      "rank": 22,
+      "run_id": "harmonized__l2_svd_k128__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5472118090021878,
+      "accuracy": 0.6865152070355441,
+      "excl_neutral_macro_f1": 0.5060431716860458,
+      "disgust_recall": 0.08811188811188811,
+      "fear_recall": 0.34035087719298246
+    },
+    {
+      "rank": 23,
+      "run_id": "harmonized__l2__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5462214842171456,
+      "accuracy": 0.6811408330279711,
+      "excl_neutral_macro_f1": 0.5080493111908208,
+      "disgust_recall": 0.08671328671328671,
+      "fear_recall": 0.3684210526315789
+    },
+    {
+      "rank": 24,
+      "run_id": "harmonized__raw__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5462214842171456,
+      "accuracy": 0.6811408330279711,
+      "excl_neutral_macro_f1": 0.5080493111908208,
+      "disgust_recall": 0.08671328671328671,
+      "fear_recall": 0.3684210526315789
+    },
+    {
+      "rank": 25,
+      "run_id": "harmonized__l2_pca_k128__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5439768469285972,
+      "accuracy": 0.6851105411017466,
+      "excl_neutral_macro_f1": 0.5038858141429642,
+      "disgust_recall": 0.07412587412587412,
+      "fear_recall": 0.3157894736842105
+    },
+    {
+      "rank": 26,
+      "run_id": "harmonized__l2_svd_k128__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.49530737812024656,
+      "accuracy": 0.7064858922682301,
+      "excl_neutral_macro_f1": 0.43347508645560745,
+      "disgust_recall": 0.005594405594405594,
+      "fear_recall": 0.10877192982456141
+    },
+    {
+      "rank": 27,
+      "run_id": "harmonized__raw__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.4918141929888539,
+      "accuracy": 0.7179064370343227,
+      "excl_neutral_macro_f1": 0.42553757206356546,
+      "disgust_recall": 0.005594405594405594,
+      "fear_recall": 0.07719298245614035
+    },
+    {
+      "rank": 28,
+      "run_id": "harmonized__l2__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.4878357803144796,
+      "accuracy": 0.7156467570538659,
+      "excl_neutral_macro_f1": 0.42093686408103864,
+      "disgust_recall": 0.006993006993006993,
+      "fear_recall": 0.06315789473684211
+    },
+    {
+      "rank": 29,
+      "run_id": "harmonized__l2__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.4840278376883684,
+      "accuracy": 0.7066080371320386,
+      "excl_neutral_macro_f1": 0.4201650532540593,
+      "disgust_recall": 0.005594405594405594,
+      "fear_recall": 0.08771929824561403
+    },
+    {
+      "rank": 30,
+      "run_id": "harmonized__raw__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "raw",
+      "pca_components": null,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.4836860184537697,
+      "accuracy": 0.7071576890191767,
+      "excl_neutral_macro_f1": 0.4191058887531842,
+      "disgust_recall": 0.005594405594405594,
+      "fear_recall": 0.08070175438596491
+    },
+    {
+      "rank": 31,
+      "run_id": "harmonized__l2_svd_k128__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "l2_svd",
+      "pca_components": 128,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.4811264751584967,
+      "accuracy": 0.6978746793697325,
+      "excl_neutral_macro_f1": 0.4179130029422216,
+      "disgust_recall": 0.011188811188811189,
+      "fear_recall": 0.08771929824561403
+    },
+    {
+      "rank": 32,
+      "run_id": "harmonized__l2_pca_k128__random_forest__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "random_forest",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.4791028929700621,
+      "accuracy": 0.7012336631244657,
+      "excl_neutral_macro_f1": 0.416154174688796,
+      "disgust_recall": 0.006993006993006993,
+      "fear_recall": 0.06666666666666667
+    },
+    {
+      "rank": 33,
+      "run_id": "harmonized__l2_pca_k128__extra_trees__default",
+      "mode": "harmonized",
+      "preprocess": "l2_pca",
+      "pca_components": 128,
+      "model_name": "extra_trees",
+      "model_family": "bagging_ensemble",
+      "model_params": {
+        "n_jobs": 3
+      },
+      "macro_f1": 0.47733026616096286,
+      "accuracy": 0.6937217540002443,
+      "excl_neutral_macro_f1": 0.41453497370384884,
+      "disgust_recall": 0.011188811188811189,
+      "fear_recall": 0.09473684210526316
+    }
+  ]
+}

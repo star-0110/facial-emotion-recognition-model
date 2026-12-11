@@ -1,0 +1,1882 @@
+{
+  "metadata": {
+    "seed": 42,
+    "n_splits": 5,
+    "modes": [
+      "harmonized",
+      "raw",
+      "tightface",
+      "degraded"
+    ],
+    "models": [
+      "logistic_regression",
+      "calibrated_linear_svc",
+      "shrinkage_lda",
+      "cosine_knn"
+    ],
+    "preprocess": [
+      "l2"
+    ],
+    "pca_components": null,
+    "sweep": false,
+    "include_fer2013": false,
+    "include_affectnet": false,
+    "include_head_val": false,
+    "test_clean_used": false,
+    "class_names": [
+      "anger",
+      "disgust",
+      "fear",
+      "happiness",
+      "neutral",
+      "sadness",
+      "surprise"
+    ],
+    "oof_probabilities_path": null,
+    "num_runs": 16
+  },
+  "runs": [
+    {
+      "run_id": "harmonized__l2__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8194698912910712,
+        "macro_f1": 0.6748082763442838,
+        "excl_neutral_accuracy": 0.7612586841029833,
+        "excl_neutral_macro_f1": 0.625478998103418,
+        "per_class_recall": {
+          "anger": 0.7808177067322472,
+          "disgust": 0.1972027972027972,
+          "fear": 0.28771929824561404,
+          "happiness": 0.9175604626708728,
+          "neutral": 0.9915438511717807,
+          "sadness": 0.6842377260981912,
+          "surprise": 0.6687306501547987
+        },
+        "disgust_recall": 0.1972027972027972,
+        "fear_recall": 0.28771929824561404,
+        "confusion_matrix": [
+          [
+            2540,
+            42,
+            10,
+            268,
+            73,
+            222,
+            98
+          ],
+          [
+            296,
+            141,
+            1,
+            118,
+            19,
+            99,
+            41
+          ],
+          [
+            53,
+            10,
+            82,
+            42,
+            1,
+            35,
+            62
+          ],
+          [
+            229,
+            10,
+            3,
+            4363,
+            31,
+            67,
+            52
+          ],
+          [
+            10,
+            0,
+            0,
+            10,
+            4104,
+            12,
+            3
+          ],
+          [
+            368,
+            24,
+            0,
+            161,
+            14,
+            1324,
+            44
+          ],
+          [
+            239,
+            11,
+            5,
+            90,
+            30,
+            53,
+            864
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 45.1119
+    },
+    {
+      "run_id": "harmonized__l2__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8377916208623427,
+        "macro_f1": 0.7090807917051489,
+        "excl_neutral_accuracy": 0.7842255823457295,
+        "excl_neutral_macro_f1": 0.6624070938184303,
+        "per_class_recall": {
+          "anger": 0.7885029203811866,
+          "disgust": 0.2839160839160839,
+          "fear": 0.3368421052631579,
+          "happiness": 0.9261829652996846,
+          "neutral": 0.9961343319642426,
+          "sadness": 0.7235142118863049,
+          "surprise": 0.7174922600619195
+        },
+        "disgust_recall": 0.2839160839160839,
+        "fear_recall": 0.3368421052631579,
+        "confusion_matrix": [
+          [
+            2565,
+            62,
+            11,
+            250,
+            26,
+            223,
+            116
+          ],
+          [
+            249,
+            203,
+            1,
+            105,
+            3,
+            116,
+            38
+          ],
+          [
+            51,
+            9,
+            96,
+            35,
+            0,
+            33,
+            61
+          ],
+          [
+            198,
+            15,
+            5,
+            4404,
+            6,
+            75,
+            52
+          ],
+          [
+            9,
+            0,
+            1,
+            2,
+            4123,
+            3,
+            1
+          ],
+          [
+            332,
+            29,
+            1,
+            137,
+            1,
+            1400,
+            35
+          ],
+          [
+            207,
+            15,
+            10,
+            75,
+            12,
+            46,
+            927
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 175.7063
+    },
+    {
+      "run_id": "harmonized__l2__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8291804079638451,
+        "macro_f1": 0.7211091493489862,
+        "excl_neutral_accuracy": 0.7736003269309358,
+        "excl_neutral_macro_f1": 0.676380317807376,
+        "per_class_recall": {
+          "anger": 0.7863510605594836,
+          "disgust": 0.45734265734265733,
+          "fear": 0.4842105263157895,
+          "happiness": 0.8832807570977917,
+          "neutral": 0.9934766851896594,
+          "sadness": 0.6811369509043927,
+          "surprise": 0.7151702786377709
+        },
+        "disgust_recall": 0.45734265734265733,
+        "fear_recall": 0.4842105263157895,
+        "confusion_matrix": [
+          [
+            2558,
+            164,
+            51,
+            173,
+            7,
+            189,
+            111
+          ],
+          [
+            206,
+            327,
+            3,
+            76,
+            0,
+            76,
+            27
+          ],
+          [
+            38,
+            17,
+            138,
+            23,
+            0,
+            23,
+            46
+          ],
+          [
+            321,
+            53,
+            14,
+            4200,
+            5,
+            86,
+            76
+          ],
+          [
+            17,
+            0,
+            2,
+            2,
+            4112,
+            4,
+            2
+          ],
+          [
+            365,
+            95,
+            14,
+            101,
+            2,
+            1318,
+            40
+          ],
+          [
+            208,
+            29,
+            42,
+            55,
+            3,
+            31,
+            924
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 9.7588
+    },
+    {
+      "run_id": "harmonized__l2__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6811408330279711,
+        "macro_f1": 0.5462214842171456,
+        "excl_neutral_accuracy": 0.6277891295463833,
+        "excl_neutral_macro_f1": 0.5080493111908208,
+        "per_class_recall": {
+          "anger": 0.572087304027052,
+          "disgust": 0.08671328671328671,
+          "fear": 0.3684210526315789,
+          "happiness": 0.8590956887486856,
+          "neutral": 0.8388499637593622,
+          "sadness": 0.5426356589147286,
+          "surprise": 0.40092879256965946
+        },
+        "disgust_recall": 0.08671328671328671,
+        "fear_recall": 0.3684210526315789,
+        "confusion_matrix": [
+          [
+            1861,
+            34,
+            33,
+            710,
+            282,
+            221,
+            112
+          ],
+          [
+            216,
+            62,
+            4,
+            241,
+            68,
+            82,
+            42
+          ],
+          [
+            39,
+            2,
+            105,
+            58,
+            8,
+            29,
+            44
+          ],
+          [
+            304,
+            8,
+            8,
+            4085,
+            171,
+            97,
+            82
+          ],
+          [
+            183,
+            6,
+            0,
+            403,
+            3472,
+            39,
+            36
+          ],
+          [
+            374,
+            23,
+            4,
+            345,
+            72,
+            1050,
+            67
+          ],
+          [
+            252,
+            22,
+            21,
+            290,
+            92,
+            97,
+            518
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 3.5823
+    },
+    {
+      "run_id": "raw__l2__logistic_regression__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.824294613411506,
+        "macro_f1": 0.6787510247450826,
+        "excl_neutral_accuracy": 0.7659174499387005,
+        "excl_neutral_macro_f1": 0.6268596863142575,
+        "per_class_recall": {
+          "anger": 0.7881955118352291,
+          "disgust": 0.2055944055944056,
+          "fear": 0.28421052631578947,
+          "happiness": 0.9202944269190326,
+          "neutral": 0.996859144720947,
+          "sadness": 0.6873385012919897,
+          "surprise": 0.6756965944272446
+        },
+        "disgust_recall": 0.2055944055944056,
+        "fear_recall": 0.28421052631578947,
+        "confusion_matrix": [
+          [
+            2564,
+            45,
+            11,
+            274,
+            30,
+            224,
+            105
+          ],
+          [
+            301,
+            147,
+            1,
+            118,
+            3,
+            100,
+            45
+          ],
+          [
+            52,
+            10,
+            81,
+            41,
+            1,
+            35,
+            65
+          ],
+          [
+            236,
+            9,
+            3,
+            4376,
+            7,
+            70,
+            54
+          ],
+          [
+            8,
+            0,
+            0,
+            0,
+            4126,
+            3,
+            2
+          ],
+          [
+            370,
+            24,
+            1,
+            163,
+            3,
+            1330,
+            44
+          ],
+          [
+            247,
+            11,
+            4,
+            93,
+            9,
+            55,
+            873
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 41.6727
+    },
+    {
+      "run_id": "raw__l2__calibrated_linear_svc__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8388909246366191,
+        "macro_f1": 0.7085179302763909,
+        "excl_neutral_accuracy": 0.7847159787494892,
+        "excl_neutral_macro_f1": 0.6604626788938578,
+        "per_class_recall": {
+          "anger": 0.7906547802028896,
+          "disgust": 0.27692307692307694,
+          "fear": 0.3298245614035088,
+          "happiness": 0.9261829652996846,
+          "neutral": 0.9990335829910606,
+          "sadness": 0.7198966408268734,
+          "surprise": 0.7275541795665634
+        },
+        "disgust_recall": 0.27692307692307694,
+        "fear_recall": 0.3298245614035088,
+        "confusion_matrix": [
+          [
+            2572,
+            60,
+            12,
+            264,
+            10,
+            223,
+            112
+          ],
+          [
+            257,
+            198,
+            1,
+            105,
+            1,
+            114,
+            39
+          ],
+          [
+            50,
+            9,
+            94,
+            35,
+            0,
+            34,
+            63
+          ],
+          [
+            204,
+            13,
+            4,
+            4404,
+            2,
+            72,
+            56
+          ],
+          [
+            3,
+            0,
+            0,
+            0,
+            4135,
+            0,
+            1
+          ],
+          [
+            333,
+            28,
+            1,
+            140,
+            1,
+            1393,
+            39
+          ],
+          [
+            203,
+            13,
+            10,
+            74,
+            3,
+            49,
+            940
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 166.6901
+    },
+    {
+      "run_id": "raw__l2__shrinkage_lda__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8304629290338341,
+        "macro_f1": 0.723869171104932,
+        "excl_neutral_accuracy": 0.7740089906007356,
+        "excl_neutral_macro_f1": 0.6785238643438313,
+        "per_class_recall": {
+          "anger": 0.778051029818629,
+          "disgust": 0.4727272727272727,
+          "fear": 0.49473684210526314,
+          "happiness": 0.8868559411146162,
+          "neutral": 0.9973423532254168,
+          "sadness": 0.682687338501292,
+          "surprise": 0.7136222910216719
+        },
+        "disgust_recall": 0.4727272727272727,
+        "fear_recall": 0.49473684210526314,
+        "confusion_matrix": [
+          [
+            2531,
+            171,
+            49,
+            177,
+            1,
+            202,
+            122
+          ],
+          [
+            200,
+            338,
+            3,
+            75,
+            0,
+            73,
+            26
+          ],
+          [
+            35,
+            17,
+            141,
+            25,
+            0,
+            24,
+            43
+          ],
+          [
+            313,
+            48,
+            17,
+            4217,
+            0,
+            85,
+            75
+          ],
+          [
+            8,
+            0,
+            1,
+            0,
+            4128,
+            0,
+            2
+          ],
+          [
+            361,
+            97,
+            12,
+            100,
+            0,
+            1321,
+            44
+          ],
+          [
+            204,
+            34,
+            41,
+            55,
+            2,
+            34,
+            922
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 8.3228
+    },
+    {
+      "run_id": "raw__l2__cosine_knn__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.7096616587272505,
+        "macro_f1": 0.5677756673221752,
+        "excl_neutral_accuracy": 0.6496935022476502,
+        "excl_neutral_macro_f1": 0.5162744011525381,
+        "per_class_recall": {
+          "anger": 0.6154319090070703,
+          "disgust": 0.0979020979020979,
+          "fear": 0.3684210526315789,
+          "happiness": 0.8778128286014721,
+          "neutral": 0.8869292099540952,
+          "sadness": 0.5503875968992248,
+          "surprise": 0.41253869969040247
+        },
+        "disgust_recall": 0.0979020979020979,
+        "fear_recall": 0.3684210526315789,
+        "confusion_matrix": [
+          [
+            2002,
+            40,
+            32,
+            760,
+            72,
+            229,
+            118
+          ],
+          [
+            237,
+            70,
+            4,
+            258,
+            14,
+            86,
+            46
+          ],
+          [
+            39,
+            2,
+            105,
+            59,
+            6,
+            29,
+            45
+          ],
+          [
+            337,
+            9,
+            8,
+            4174,
+            41,
+            102,
+            84
+          ],
+          [
+            140,
+            2,
+            0,
+            272,
+            3671,
+            28,
+            26
+          ],
+          [
+            394,
+            24,
+            4,
+            371,
+            10,
+            1065,
+            67
+          ],
+          [
+            273,
+            24,
+            21,
+            307,
+            29,
+            105,
+            533
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 4.3109
+    },
+    {
+      "run_id": "tightface__l2__logistic_regression__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8170880664468059,
+        "macro_f1": 0.6732885811294295,
+        "excl_neutral_accuracy": 0.7597874948917042,
+        "excl_neutral_macro_f1": 0.6246808533334602,
+        "per_class_recall": {
+          "anger": 0.7789732554565016,
+          "disgust": 0.1944055944055944,
+          "fear": 0.29473684210526313,
+          "happiness": 0.9175604626708728,
+          "neutral": 0.986470161874849,
+          "sadness": 0.6785529715762274,
+          "surprise": 0.6679566563467493
+        },
+        "disgust_recall": 0.1944055944055944,
+        "fear_recall": 0.29473684210526313,
+        "confusion_matrix": [
+          [
+            2534,
+            38,
+            9,
+            272,
+            85,
+            212,
+            103
+          ],
+          [
+            296,
+            139,
+            1,
+            122,
+            15,
+            97,
+            45
+          ],
+          [
+            52,
+            9,
+            84,
+            42,
+            2,
+            34,
+            62
+          ],
+          [
+            229,
+            10,
+            5,
+            4363,
+            27,
+            70,
+            51
+          ],
+          [
+            25,
+            2,
+            0,
+            12,
+            4083,
+            13,
+            4
+          ],
+          [
+            376,
+            24,
+            1,
+            162,
+            15,
+            1313,
+            44
+          ],
+          [
+            240,
+            10,
+            6,
+            90,
+            28,
+            55,
+            863
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 43.1849
+    },
+    {
+      "run_id": "tightface__l2__calibrated_linear_svc__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8344937095395139,
+        "macro_f1": 0.7055478230827568,
+        "excl_neutral_accuracy": 0.7813649366571311,
+        "excl_neutral_macro_f1": 0.6595254576610963,
+        "per_class_recall": {
+          "anger": 0.7878881032892714,
+          "disgust": 0.2755244755244755,
+          "fear": 0.3368421052631579,
+          "happiness": 0.9251314405888539,
+          "neutral": 0.9915438511717807,
+          "sadness": 0.7111111111111111,
+          "surprise": 0.7190402476780186
+        },
+        "disgust_recall": 0.2755244755244755,
+        "fear_recall": 0.3368421052631579,
+        "confusion_matrix": [
+          [
+            2563,
+            57,
+            12,
+            259,
+            29,
+            214,
+            119
+          ],
+          [
+            254,
+            197,
+            1,
+            113,
+            3,
+            107,
+            40
+          ],
+          [
+            49,
+            8,
+            96,
+            37,
+            0,
+            33,
+            62
+          ],
+          [
+            195,
+            11,
+            6,
+            4399,
+            12,
+            77,
+            55
+          ],
+          [
+            15,
+            2,
+            1,
+            4,
+            4104,
+            9,
+            4
+          ],
+          [
+            342,
+            29,
+            2,
+            143,
+            4,
+            1376,
+            39
+          ],
+          [
+            206,
+            13,
+            7,
+            76,
+            13,
+            48,
+            929
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 173.3349
+    },
+    {
+      "run_id": "tightface__l2__shrinkage_lda__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8252717723219739,
+        "macro_f1": 0.7188301430861277,
+        "excl_neutral_accuracy": 0.7701675521046178,
+        "excl_neutral_macro_f1": 0.6749332370461075,
+        "per_class_recall": {
+          "anger": 0.7774362127267138,
+          "disgust": 0.46853146853146854,
+          "fear": 0.49122807017543857,
+          "happiness": 0.8811777076761304,
+          "neutral": 0.9881613916404929,
+          "sadness": 0.6816537467700259,
+          "surprise": 0.7043343653250774
+        },
+        "disgust_recall": 0.46853146853146854,
+        "fear_recall": 0.49122807017543857,
+        "confusion_matrix": [
+          [
+            2529,
+            167,
+            54,
+            187,
+            9,
+            186,
+            121
+          ],
+          [
+            203,
+            335,
+            4,
+            77,
+            1,
+            74,
+            21
+          ],
+          [
+            34,
+            19,
+            140,
+            24,
+            0,
+            23,
+            45
+          ],
+          [
+            339,
+            50,
+            15,
+            4190,
+            6,
+            83,
+            72
+          ],
+          [
+            22,
+            2,
+            2,
+            7,
+            4090,
+            11,
+            5
+          ],
+          [
+            364,
+            92,
+            15,
+            100,
+            2,
+            1319,
+            43
+          ],
+          [
+            215,
+            30,
+            44,
+            58,
+            5,
+            30,
+            910
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 9.4852
+    },
+    {
+      "run_id": "tightface__l2__cosine_knn__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.6819347746427262,
+        "macro_f1": 0.5407285312497528,
+        "excl_neutral_accuracy": 0.63334695545566,
+        "excl_neutral_macro_f1": 0.5010189709239433,
+        "per_class_recall": {
+          "anger": 0.5923762680602521,
+          "disgust": 0.06293706293706294,
+          "fear": 0.35789473684210527,
+          "happiness": 0.8666666666666667,
+          "neutral": 0.825561729886446,
+          "sadness": 0.531266149870801,
+          "surprise": 0.4071207430340557
+        },
+        "disgust_recall": 0.06293706293706294,
+        "fear_recall": 0.35789473684210527,
+        "confusion_matrix": [
+          [
+            1927,
+            32,
+            31,
+            735,
+            205,
+            207,
+            116
+          ],
+          [
+            225,
+            45,
+            4,
+            261,
+            50,
+            85,
+            45
+          ],
+          [
+            44,
+            3,
+            102,
+            55,
+            9,
+            33,
+            39
+          ],
+          [
+            314,
+            11,
+            10,
+            4121,
+            125,
+            100,
+            74
+          ],
+          [
+            199,
+            4,
+            0,
+            424,
+            3417,
+            52,
+            43
+          ],
+          [
+            390,
+            27,
+            6,
+            352,
+            59,
+            1028,
+            73
+          ],
+          [
+            256,
+            25,
+            21,
+            289,
+            76,
+            99,
+            526
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 4.6507
+    },
+    {
+      "run_id": "degraded__l2__logistic_regression__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8123244167582753,
+        "macro_f1": 0.6709057420525868,
+        "excl_neutral_accuracy": 0.7586432366162648,
+        "excl_neutral_macro_f1": 0.6252800563579762,
+        "per_class_recall": {
+          "anger": 0.7679065478020289,
+          "disgust": 0.2055944055944056,
+          "fear": 0.28421052631578947,
+          "happiness": 0.9171398527865405,
+          "neutral": 0.9710074897318193,
+          "sadness": 0.6868217054263566,
+          "surprise": 0.6702786377708978
+        },
+        "disgust_recall": 0.2055944055944056,
+        "fear_recall": 0.28421052631578947,
+        "confusion_matrix": [
+          [
+            2498,
+            43,
+            12,
+            264,
+            118,
+            218,
+            100
+          ],
+          [
+            294,
+            147,
+            1,
+            117,
+            15,
+            98,
+            43
+          ],
+          [
+            53,
+            11,
+            81,
+            41,
+            4,
+            34,
+            61
+          ],
+          [
+            230,
+            12,
+            4,
+            4361,
+            29,
+            67,
+            52
+          ],
+          [
+            52,
+            0,
+            0,
+            41,
+            4019,
+            19,
+            8
+          ],
+          [
+            363,
+            22,
+            1,
+            157,
+            19,
+            1329,
+            44
+          ],
+          [
+            233,
+            11,
+            5,
+            91,
+            33,
+            53,
+            866
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 43.1501
+    },
+    {
+      "run_id": "degraded__l2__calibrated_linear_svc__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8342494198118969,
+        "macro_f1": 0.707051686398014,
+        "excl_neutral_accuracy": 0.7817736003269309,
+        "excl_neutral_macro_f1": 0.6620719046085342,
+        "per_class_recall": {
+          "anger": 0.7795880725484169,
+          "disgust": 0.28251748251748254,
+          "fear": 0.34035087719298246,
+          "happiness": 0.9263932702418507,
+          "neutral": 0.989369412901667,
+          "sadness": 0.7147286821705426,
+          "surprise": 0.7291021671826625
+        },
+        "disgust_recall": 0.28251748251748254,
+        "fear_recall": 0.34035087719298246,
+        "confusion_matrix": [
+          [
+            2536,
+            60,
+            13,
+            251,
+            53,
+            231,
+            109
+          ],
+          [
+            254,
+            202,
+            2,
+            102,
+            5,
+            113,
+            37
+          ],
+          [
+            51,
+            10,
+            97,
+            33,
+            1,
+            34,
+            59
+          ],
+          [
+            195,
+            14,
+            6,
+            4405,
+            13,
+            68,
+            54
+          ],
+          [
+            27,
+            1,
+            1,
+            9,
+            4095,
+            4,
+            2
+          ],
+          [
+            330,
+            30,
+            2,
+            141,
+            9,
+            1383,
+            40
+          ],
+          [
+            195,
+            11,
+            9,
+            74,
+            12,
+            49,
+            942
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 177.3512
+    },
+    {
+      "run_id": "degraded__l2__shrinkage_lda__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.8256992793453035,
+        "macro_f1": 0.7184225190889961,
+        "excl_neutral_accuracy": 0.7721291377196567,
+        "excl_neutral_macro_f1": 0.6752586245586273,
+        "per_class_recall": {
+          "anger": 0.7841992007377805,
+          "disgust": 0.45874125874125876,
+          "fear": 0.4807017543859649,
+          "happiness": 0.8803364879074658,
+          "neutral": 0.9840541193525006,
+          "sadness": 0.6837209302325581,
+          "surprise": 0.7136222910216719
+        },
+        "disgust_recall": 0.45874125874125876,
+        "fear_recall": 0.4807017543859649,
+        "confusion_matrix": [
+          [
+            2551,
+            176,
+            53,
+            160,
+            13,
+            192,
+            108
+          ],
+          [
+            201,
+            328,
+            3,
+            80,
+            3,
+            75,
+            25
+          ],
+          [
+            40,
+            16,
+            137,
+            22,
+            1,
+            25,
+            44
+          ],
+          [
+            330,
+            47,
+            16,
+            4186,
+            8,
+            91,
+            77
+          ],
+          [
+            43,
+            3,
+            3,
+            10,
+            4073,
+            2,
+            5
+          ],
+          [
+            357,
+            94,
+            13,
+            104,
+            1,
+            1323,
+            43
+          ],
+          [
+            208,
+            31,
+            39,
+            52,
+            3,
+            37,
+            922
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 9.8862
+    },
+    {
+      "run_id": "degraded__l2__cosine_knn__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "train_rows_dedup": 16374,
+      "test_rows_clean": 3625,
+      "test_clean_used": false,
+      "cv_oof": {
+        "accuracy": 0.654207890558202,
+        "macro_f1": 0.5331816170688635,
+        "excl_neutral_accuracy": 0.6394769105026563,
+        "excl_neutral_macro_f1": 0.5122002817234044,
+        "per_class_recall": {
+          "anger": 0.5905318167845066,
+          "disgust": 0.08251748251748252,
+          "fear": 0.3719298245614035,
+          "happiness": 0.8729758149316509,
+          "neutral": 0.697753080454216,
+          "sadness": 0.5498708010335918,
+          "surprise": 0.40479876160990713
+        },
+        "disgust_recall": 0.08251748251748252,
+        "fear_recall": 0.3719298245614035,
+        "confusion_matrix": [
+          [
+            1921,
+            30,
+            32,
+            724,
+            207,
+            232,
+            107
+          ],
+          [
+            219,
+            59,
+            4,
+            256,
+            59,
+            78,
+            40
+          ],
+          [
+            41,
+            2,
+            106,
+            55,
+            7,
+            29,
+            45
+          ],
+          [
+            324,
+            9,
+            7,
+            4151,
+            84,
+            102,
+            78
+          ],
+          [
+            374,
+            9,
+            2,
+            757,
+            2888,
+            65,
+            44
+          ],
+          [
+            374,
+            22,
+            4,
+            356,
+            50,
+            1064,
+            65
+          ],
+          [
+            253,
+            22,
+            20,
+            291,
+            80,
+            103,
+            523
+          ]
+        ]
+      },
+      "head_validation": null,
+      "oof_probabilities_shape": [
+        16374,
+        7
+      ],
+      "elapsed_seconds": 3.6294
+    }
+  ],
+  "leaderboard": [
+    {
+      "rank": 1,
+      "run_id": "raw__l2__shrinkage_lda__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.723869171104932,
+      "accuracy": 0.8304629290338341,
+      "excl_neutral_macro_f1": 0.6785238643438313,
+      "disgust_recall": 0.4727272727272727,
+      "fear_recall": 0.49473684210526314
+    },
+    {
+      "rank": 2,
+      "run_id": "harmonized__l2__shrinkage_lda__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.7211091493489862,
+      "accuracy": 0.8291804079638451,
+      "excl_neutral_macro_f1": 0.676380317807376,
+      "disgust_recall": 0.45734265734265733,
+      "fear_recall": 0.4842105263157895
+    },
+    {
+      "rank": 3,
+      "run_id": "tightface__l2__shrinkage_lda__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.7188301430861277,
+      "accuracy": 0.8252717723219739,
+      "excl_neutral_macro_f1": 0.6749332370461075,
+      "disgust_recall": 0.46853146853146854,
+      "fear_recall": 0.49122807017543857
+    },
+    {
+      "rank": 4,
+      "run_id": "degraded__l2__shrinkage_lda__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "shrinkage_lda",
+      "model_family": "discriminant",
+      "model_params": {},
+      "macro_f1": 0.7184225190889961,
+      "accuracy": 0.8256992793453035,
+      "excl_neutral_macro_f1": 0.6752586245586273,
+      "disgust_recall": 0.45874125874125876,
+      "fear_recall": 0.4807017543859649
+    },
+    {
+      "rank": 5,
+      "run_id": "harmonized__l2__calibrated_linear_svc__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.7090807917051489,
+      "accuracy": 0.8377916208623427,
+      "excl_neutral_macro_f1": 0.6624070938184303,
+      "disgust_recall": 0.2839160839160839,
+      "fear_recall": 0.3368421052631579
+    },
+    {
+      "rank": 6,
+      "run_id": "raw__l2__calibrated_linear_svc__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.7085179302763909,
+      "accuracy": 0.8388909246366191,
+      "excl_neutral_macro_f1": 0.6604626788938578,
+      "disgust_recall": 0.27692307692307694,
+      "fear_recall": 0.3298245614035088
+    },
+    {
+      "rank": 7,
+      "run_id": "degraded__l2__calibrated_linear_svc__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.707051686398014,
+      "accuracy": 0.8342494198118969,
+      "excl_neutral_macro_f1": 0.6620719046085342,
+      "disgust_recall": 0.28251748251748254,
+      "fear_recall": 0.34035087719298246
+    },
+    {
+      "rank": 8,
+      "run_id": "tightface__l2__calibrated_linear_svc__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "calibrated_linear_svc",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.7055478230827568,
+      "accuracy": 0.8344937095395139,
+      "excl_neutral_macro_f1": 0.6595254576610963,
+      "disgust_recall": 0.2755244755244755,
+      "fear_recall": 0.3368421052631579
+    },
+    {
+      "rank": 9,
+      "run_id": "raw__l2__logistic_regression__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6787510247450826,
+      "accuracy": 0.824294613411506,
+      "excl_neutral_macro_f1": 0.6268596863142575,
+      "disgust_recall": 0.2055944055944056,
+      "fear_recall": 0.28421052631578947
+    },
+    {
+      "rank": 10,
+      "run_id": "harmonized__l2__logistic_regression__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6748082763442838,
+      "accuracy": 0.8194698912910712,
+      "excl_neutral_macro_f1": 0.625478998103418,
+      "disgust_recall": 0.1972027972027972,
+      "fear_recall": 0.28771929824561404
+    },
+    {
+      "rank": 11,
+      "run_id": "tightface__l2__logistic_regression__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6732885811294295,
+      "accuracy": 0.8170880664468059,
+      "excl_neutral_macro_f1": 0.6246808533334602,
+      "disgust_recall": 0.1944055944055944,
+      "fear_recall": 0.29473684210526313
+    },
+    {
+      "rank": 12,
+      "run_id": "degraded__l2__logistic_regression__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "logistic_regression",
+      "model_family": "linear",
+      "model_params": {},
+      "macro_f1": 0.6709057420525868,
+      "accuracy": 0.8123244167582753,
+      "excl_neutral_macro_f1": 0.6252800563579762,
+      "disgust_recall": 0.2055944055944056,
+      "fear_recall": 0.28421052631578947
+    },
+    {
+      "rank": 13,
+      "run_id": "raw__l2__cosine_knn__default",
+      "mode": "raw",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5677756673221752,
+      "accuracy": 0.7096616587272505,
+      "excl_neutral_macro_f1": 0.5162744011525381,
+      "disgust_recall": 0.0979020979020979,
+      "fear_recall": 0.3684210526315789
+    },
+    {
+      "rank": 14,
+      "run_id": "harmonized__l2__cosine_knn__default",
+      "mode": "harmonized",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5462214842171456,
+      "accuracy": 0.6811408330279711,
+      "excl_neutral_macro_f1": 0.5080493111908208,
+      "disgust_recall": 0.08671328671328671,
+      "fear_recall": 0.3684210526315789
+    },
+    {
+      "rank": 15,
+      "run_id": "tightface__l2__cosine_knn__default",
+      "mode": "tightface",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5407285312497528,
+      "accuracy": 0.6819347746427262,
+      "excl_neutral_macro_f1": 0.5010189709239433,
+      "disgust_recall": 0.06293706293706294,
+      "fear_recall": 0.35789473684210527
+    },
+    {
+      "rank": 16,
+      "run_id": "degraded__l2__cosine_knn__default",
+      "mode": "degraded",
+      "preprocess": "l2",
+      "pca_components": null,
+      "model_name": "cosine_knn",
+      "model_family": "instance_based",
+      "model_params": {},
+      "macro_f1": 0.5331816170688635,
+      "accuracy": 0.654207890558202,
+      "excl_neutral_macro_f1": 0.5122002817234044,
+      "disgust_recall": 0.08251748251748252,
+      "fear_recall": 0.3719298245614035
+    }
+  ]
+}
