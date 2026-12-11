@@ -12,6 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.ml.evaluation import (
     EvalConfig,
+    compute_calibration_reliability,
     compute_metrics,
     evaluate_head_validation,
     run_stratified_cv,
@@ -199,6 +200,28 @@ class TestEvaluation(unittest.TestCase):
             head = evaluate_head_validation(x, y, train_idx, val_idx, config=config)
             self.assertEqual(head["probabilities"].shape, (len(val_idx), 7))
             np.testing.assert_allclose(head["probabilities"].sum(axis=1), 1.0, atol=1e-5)
+
+    def test_compute_calibration_reliability_matches_worked_ece_and_mce(self) -> None:
+        y_true = np.array([0, 1, 2, 3], dtype=np.int64)
+        probs = np.array(
+            [
+                [0.8, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.9, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.2, 0.2, 0.4, 0.2, 0.0, 0.0, 0.0],
+                [0.2, 0.2, 0.2, 0.4, 0.0, 0.0, 0.0],
+            ],
+            dtype=np.float64,
+        )
+        rel = compute_calibration_reliability(y_true, probs, n_bins=2)
+        self.assertEqual(rel["n_bins"], 2)
+        self.assertEqual(rel["bin_edges"], [0.0, 0.5, 1.0])
+        self.assertEqual(rel["bin_counts"], [2, 2])
+        self.assertAlmostEqual(rel["ece"], 0.475, places=12)
+        self.assertAlmostEqual(rel["mce"], 0.6, places=12)
+        self.assertAlmostEqual(rel["bin_confidences"][0], 0.4, places=12)
+        self.assertAlmostEqual(rel["bin_accuracies"][0], 1.0, places=12)
+        self.assertAlmostEqual(rel["bin_confidences"][1], 0.85, places=12)
+        self.assertAlmostEqual(rel["bin_accuracies"][1], 0.5, places=12)
 
 
 if __name__ == "__main__":

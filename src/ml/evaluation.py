@@ -85,6 +85,73 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, Any]:
     }
 
 
+def compute_calibration_reliability(
+    y_true: np.ndarray,
+    probabilities: np.ndarray,
+    *,
+    n_bins: int = 10,
+) -> dict[str, Any]:
+    """Compute binned top-class calibration reliability stats (ECE, MCE, and bin summaries)."""
+    if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
+        raise ValueError(f"n_bins must be a positive integer; got {n_bins!r}")
+    y_arr = np.asarray(y_true, dtype=np.int64)
+    probs = np.asarray(probabilities, dtype=np.float64)
+    if probs.ndim != 2 or probs.shape[0] == 0 or probs.shape[1] < 2:
+        raise ValueError(f"probabilities must be a non-empty 2D array; got {probs.shape}")
+    if y_arr.ndim != 1 or y_arr.shape[0] != probs.shape[0]:
+        raise ValueError("y_true and probabilities must have the same number of rows")
+    if not np.all(np.isfinite(probs)) or np.any(probs < 0.0):
+        raise ValueError("probabilities must contain finite non-negative values")
+
+    row_sums = probs.sum(axis=1, keepdims=True)
+    if np.any(row_sums <= 0.0):
+        raise ValueError("probabilities contain a zero-sum row")
+    norm_probs = probs / row_sums
+
+    confidences = np.max(norm_probs, axis=1)
+    predictions = np.argmax(norm_probs, axis=1)
+    accuracies = (predictions == y_arr).astype(np.float64)
+
+    edges = np.linspace(0.0, 1.0, n_bins + 1)
+    bin_counts: list[int] = []
+    bin_confidences: list[float | None] = []
+    bin_accuracies: list[float | None] = []
+    ece = 0.0
+    mce = 0.0
+    n_total = float(y_arr.shape[0])
+
+    for b in range(n_bins):
+        low = float(edges[b])
+        high = float(edges[b + 1])
+        if b == 0:
+            mask = (confidences >= low) & (confidences <= high)
+        else:
+            mask = (confidences > low) & (confidences <= high)
+        count = int(np.sum(mask))
+        bin_counts.append(count)
+        if count == 0:
+            bin_confidences.append(None)
+            bin_accuracies.append(None)
+            continue
+        avg_conf = float(np.mean(confidences[mask]))
+        avg_acc = float(np.mean(accuracies[mask]))
+        gap = abs(avg_acc - avg_conf)
+        ece += (count / n_total) * gap
+        mce = max(mce, gap)
+        bin_confidences.append(avg_conf)
+        bin_accuracies.append(avg_acc)
+
+    return {
+        "n_bins": int(n_bins),
+        "ece": float(ece),
+        "mce": float(mce),
+        "bin_edges": [float(e) for e in edges],
+        "bin_counts": bin_counts,
+        "bin_confidences": bin_confidences,
+        "bin_accuracies": bin_accuracies,
+    }
+
+
 def _make_pipeline(config: EvalConfig) -> Pipeline:
     feature_pipeline = build_feature_pipeline(
         config.preprocess,
