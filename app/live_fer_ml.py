@@ -415,6 +415,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         predictor = ClassicalFERPredictor.from_artifact(
             artifact_path,
             expected_label_map=label_map,
+            expected_mode=cfg.get("preprocess_mode"),
         )
         extra_logit_bias = parse_logit_bias_json_arg(
             args.logit_bias_json, predictor.class_names

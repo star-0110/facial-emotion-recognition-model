@@ -23,6 +23,7 @@ from .artifacts import (
     load_artifact,
     validate_label_map,
 )
+from .ensembles import OOFStackingEnsemble, SoftVotingEnsemble
 from .features import VALID_PREPROCESS
 from .postprocess import apply_logit_bias
 
@@ -256,7 +257,7 @@ def _estimator_handles_l2_internally(estimator: Any) -> bool:
         return any(
             _estimator_handles_l2_internally(step) for step in estimator.named_steps.values()
         )
-    if hasattr(estimator, "estimators_"):
+    if isinstance(estimator, (SoftVotingEnsemble, OOFStackingEnsemble)):
         # SoftVotingEnsemble / OOFStackingEnsemble own per-base-model ImbPipelines.
         return True
     return False

@@ -10,8 +10,8 @@ import joblib
 import numpy as np
 
 from .data import CLASS_NAMES, VALID_MODES
-from .evaluation import _align_and_validate_probabilities
-from .postprocess import PostprocessPipeline
+from .evaluation import _align_and_validate_probabilities, _get_estimator_classes
+from .postprocess import PostprocessPipeline, PriorLogitAdjuster
 
 
 SCHEMA_VERSION = "1.0"
@@ -117,14 +117,10 @@ def _extract_postprocess_metadata(
         bias_vec: list[float] | None = None
         if isinstance(adjustment, Mapping) and "bias_vector" in adjustment:
             bias_vec = [float(v) for v in adjustment["bias_vector"]]
-        elif (
-            isinstance(adjustment, Mapping)
-            and adjustment.get("method") == "prior_adjustment"
-            and postprocess.adjuster_ is not None
-            and hasattr(postprocess.adjuster_, "_effective_bias")
-            and postprocess.adjuster_.priors_ is not None
-        ):
-            bias_vec = [float(v) for v in postprocess.adjuster_._effective_bias()]
+        elif isinstance(postprocess.adjuster_, PriorLogitAdjuster):
+            eff_bias = postprocess.adjuster_.effective_bias()
+            if eff_bias is not None:
+                bias_vec = [float(v) for v in eff_bias]
         return {
             **raw,
             "tuned_logit_bias": bias_vec,
@@ -190,16 +186,6 @@ def _validate_core_metadata(metadata: Mapping[str, Any]) -> dict[str, Any]:
     meta.setdefault("test_clean_summary", None)
     meta.setdefault("seed", 42)
     return meta
-
-
-def _get_estimator_classes(estimator: Any) -> np.ndarray:
-    if hasattr(estimator, "named_steps") and "classifier" in estimator.named_steps:
-        return np.asarray(estimator.named_steps["classifier"].classes_)
-    if hasattr(estimator, "classes_"):
-        return np.asarray(estimator.classes_)
-    raise ArtifactCompatibilityError(
-        f"Loaded estimator {type(estimator).__name__} does not expose classes_"
-    )
 
 
 class ArtifactBundle:
@@ -273,7 +259,9 @@ class ArtifactBundle:
             raise ArtifactCompatibilityError("Input embeddings contain NaN or infinite values")
 
         raw_probs = self.estimator.predict_proba(x_arr)
-        classes = _get_estimator_classes(self.estimator)
+        classes = _get_estimator_classes(
+            self.estimator, error_cls=ArtifactCompatibilityError
+        )
         return _align_and_validate_probabilities(
             raw_probs, classes, n_classes=len(self.class_names)
         )

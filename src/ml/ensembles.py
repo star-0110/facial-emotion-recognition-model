@@ -13,6 +13,7 @@ from sklearn.model_selection import StratifiedKFold
 from .evaluation import (
     LABELS,
     _align_and_validate_probabilities,
+    _get_estimator_classes,
     _stack_with_auxiliary,
     _validate_auxiliary_datasets,
     compute_metrics,
@@ -256,12 +257,6 @@ def _validate_xy(
     if np.any(y_arr < 0) or np.any(y_arr >= n_classes):
         raise ValueError(f"Labels y must lie in [0, {n_classes - 1}]")
     return x_arr, y_arr
-
-
-def _get_estimator_classes(estimator: Any) -> np.ndarray:
-    if hasattr(estimator, "named_steps") and "classifier" in estimator.named_steps:
-        return np.asarray(estimator.named_steps["classifier"].classes_)
-    return np.asarray(estimator.classes_)
 
 
 def _predict_aligned(

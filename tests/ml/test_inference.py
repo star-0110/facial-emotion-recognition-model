@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import Normalizer
 import torch
@@ -411,6 +412,45 @@ class TestClassicalFERPredictor(unittest.TestCase):
             expected_bare,
             atol=1e-6,
         )
+
+    def test_bare_sklearn_tree_ensemble_with_l2_preprocess_applies_external_l2_norm(self) -> None:
+        x_l2 = Normalizer(norm="l2").fit_transform(self.x)
+        query = self.x[:10] * 4.5  # non-unit raw scale
+
+        for model_name, clf in (
+            ("random_forest", RandomForestClassifier(n_estimators=10, random_state=42)),
+            ("extra_trees", ExtraTreesClassifier(n_estimators=10, random_state=42)),
+        ):
+            clf.fit(x_l2, self.y)
+            self.assertTrue(hasattr(clf, "estimators_"))
+            tree_bundle = ArtifactBundle(
+                estimator=clf,
+                metadata={
+                    "artifact_type": "standalone",
+                    "model_name": model_name,
+                    "rafdb_mode": "harmonized",
+                    "embedding_dim": self.dim,
+                    "preprocess": "l2",
+                    "label_map": default_label_map(),
+                },
+            )
+            auto_predictor = ClassicalFERPredictor(tree_bundle)
+            self.assertTrue(auto_predictor.apply_input_l2_norm, msg=model_name)
+
+            explicit_predictor = ClassicalFERPredictor(tree_bundle, l2_normalize_inputs=True)
+            self.assertTrue(explicit_predictor.apply_input_l2_norm, msg=model_name)
+
+            expected = clf.predict_proba(Normalizer(norm="l2").transform(query))
+            np.testing.assert_allclose(
+                auto_predictor.predict_proba_from_embeddings(query),
+                expected,
+                atol=1e-6,
+            )
+            np.testing.assert_allclose(
+                explicit_predictor.predict_proba_from_embeddings(query),
+                expected,
+                atol=1e-6,
+            )
 
     def test_monotonic_logit_bias_shifts_and_normalized_rows(self) -> None:
         predictor = ClassicalFERPredictor(self.bundle)

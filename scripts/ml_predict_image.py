@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from collections.abc import Sequence
@@ -92,7 +93,8 @@ def run_predict_image(args: argparse.Namespace) -> dict[str, Any]:
     if not image_path.is_file():
         raise FileNotFoundError(f"Input image not found: {args.image_path}")
     try:
-        pil_img = Image.open(image_path).convert("RGB")
+        with Image.open(image_path) as raw_img:
+            pil_img = raw_img.convert("RGB")
     except (OSError, UnidentifiedImageError) as exc:
         raise ValueError(f"Failed to open image {image_path}: {exc}") from exc
 
@@ -100,6 +102,7 @@ def run_predict_image(args: argparse.Namespace) -> dict[str, Any]:
     predictor = ClassicalFERPredictor.from_artifact(
         artifact_path,
         expected_label_map=label_map,
+        expected_mode=cfg.get("preprocess_mode"),
     )
     extra_logit_bias = parse_logit_bias_json_arg(
         args.logit_bias_json, predictor.class_names
@@ -109,9 +112,15 @@ def run_predict_image(args: argparse.Namespace) -> dict[str, Any]:
     if not out_dir.is_absolute():
         out_dir = PROJECT_ROOT / out_dir
 
-    backbone, dl_head, head_meta = load_backbone_and_optional_dl_head(
-        cfg, out_dir, blend_dl=bool(args.blend_dl)
+    loader_ctx = (
+        contextlib.redirect_stdout(sys.stderr)
+        if getattr(args, "emit_json", False)
+        else contextlib.nullcontext()
     )
+    with loader_ctx:
+        backbone, dl_head, head_meta = load_backbone_and_optional_dl_head(
+            cfg, out_dir, blend_dl=bool(args.blend_dl)
+        )
     dl_l2_norm = bool(head_meta.get("l2_normalize", True)) if head_meta is not None else True
     dl_logit_bias = (
         get_logit_bias_vector(cfg, list(predictor.class_names)) if dl_head is not None else None

@@ -300,6 +300,301 @@ class TestTrainCLI(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "single"):
             guard.evaluate({"dummy": _DummyBundle()})
 
+    def test_single_pass_evaluator_calls_estimator_predict_proba_strictly_once_per_bundle(
+        self,
+    ) -> None:
+        from scripts.ml_train import SinglePassTestEvaluator
+        from src.ml.artifacts import ArtifactBundle
+        from src.ml.postprocess import PostprocessPipeline
+
+        rng = np.random.default_rng(13)
+        x_test = rng.normal(size=(28, 6)).astype(np.float32)
+        y_test = np.tile(np.arange(7, dtype=np.int64), 4)
+
+        raw_logits = rng.normal(size=(28, 7))
+        raw_logits[np.arange(28), y_test] += 1.2
+        raw_logits -= raw_logits.max(axis=1, keepdims=True)
+        fixed_probs = np.exp(raw_logits)
+        fixed_probs /= fixed_probs.sum(axis=1, keepdims=True)
+
+        class _CountingEstimator:
+            def __init__(self, probs: np.ndarray) -> None:
+                self.classes_ = np.arange(7, dtype=np.int64)
+                self._probs = probs
+                self.calls = 0
+
+            def predict_proba(self, x: np.ndarray) -> np.ndarray:
+                self.calls += 1
+                return self._probs[: x.shape[0]].copy()
+
+        est_with_pp = _CountingEstimator(fixed_probs)
+        post = PostprocessPipeline(method="temperature+logit_bias").fit(fixed_probs, y_test)
+        bundle_with_pp = ArtifactBundle(
+            estimator=est_with_pp,
+            postprocess=post,
+            metadata={
+                "artifact_type": "standalone",
+                "model_name": "counting_est",
+                "rafdb_mode": "harmonized",
+                "embedding_dim": 6,
+                "preprocess": "raw",
+                "label_map": default_label_map(),
+            },
+        )
+
+        est_no_pp = _CountingEstimator(fixed_probs)
+        bundle_no_pp = ArtifactBundle(
+            estimator=est_no_pp,
+            postprocess=None,
+            metadata={
+                "artifact_type": "standalone",
+                "model_name": "counting_est",
+                "rafdb_mode": "harmonized",
+                "embedding_dim": 6,
+                "preprocess": "raw",
+                "label_map": default_label_map(),
+            },
+        )
+
+        evaluator = SinglePassTestEvaluator(x_test, y_test, n_bins=5)
+        res = evaluator.evaluate({"with_pp": bundle_with_pp, "no_pp": bundle_no_pp})
+        self.assertEqual(est_with_pp.calls, 1)
+        self.assertEqual(est_no_pp.calls, 1)
+
+        # Verify raw and postprocessed metrics match independent computations
+        expected_raw = compute_metrics(y_test, np.argmax(fixed_probs, axis=1))
+        expected_post = compute_metrics(y_test, post.predict(fixed_probs))
+        self.assertEqual(res["with_pp"]["raw"]["confusion_matrix"], expected_raw["confusion_matrix"])
+        self.assertEqual(
+            res["with_pp"]["postprocessed"]["confusion_matrix"],
+            expected_post["confusion_matrix"],
+        )
+        self.assertEqual(res["no_pp"]["raw"]["confusion_matrix"], expected_raw["confusion_matrix"])
+        self.assertEqual(
+            res["no_pp"]["postprocessed"]["confusion_matrix"], expected_raw["confusion_matrix"]
+        )
+
+    def test_soft_voting_weight_optimization_has_zero_cross_fold_leakage(self) -> None:
+        from scripts.ml_train import _run_soft_voting_cv
+        from src.ml.ensembles import BaseModelSpec
+
+        rng = np.random.default_rng(91)
+        counts = (24, 12, 12, 30, 24, 18, 15)
+        dim = 10
+        centers = rng.normal(loc=0.0, scale=1.5, size=(7, dim))
+        xs, ys = [], []
+        for cls, count in enumerate(counts):
+            xs.append((centers[cls] + 0.9 * rng.normal(size=(count, dim))).astype(np.float32))
+            ys.append(np.full(count, cls, dtype=np.int64))
+        x = np.vstack(xs)
+        y = np.concatenate(ys)
+
+        specs = (
+            BaseModelSpec(name="lda_raw", model_name="shrinkage_lda", preprocess="raw"),
+            BaseModelSpec(name="logreg_raw", model_name="logistic_regression", preprocess="raw"),
+            BaseModelSpec(
+                name="knn_l2",
+                model_name="cosine_knn",
+                preprocess="l2",
+                model_params={"n_neighbors": 5},
+            ),
+        )
+
+        # 1. Feature perturbation inside outer fold 0 must not change fold 0 weights
+        #    or predictions for unperturbed samples in outer fold 0.
+        base_cv, _ = _run_soft_voting_cv(
+            x,
+            y,
+            specs,
+            auxiliary_datasets=(),
+            explicit_weights=None,
+            optimize_weights=True,
+            n_splits=3,
+            seed=42,
+        )
+        fold0 = np.asarray(base_cv["fold_indices"][0], dtype=np.int64)
+        self.assertGreater(fold0.size, 10)
+        mutated_slice = fold0[: fold0.size // 2]
+        untouched_slice = fold0[fold0.size // 2 :]
+
+        x_feat_pert = x.copy()
+        x_feat_pert[mutated_slice] = rng.normal(
+            loc=500.0, scale=100.0, size=(mutated_slice.size, dim)
+        ).astype(np.float32)
+
+        pert_cv, _ = _run_soft_voting_cv(
+            x_feat_pert,
+            y,
+            specs,
+            auxiliary_datasets=(),
+            explicit_weights=None,
+            optimize_weights=True,
+            n_splits=3,
+            seed=42,
+        )
+        self.assertEqual(base_cv["fold_indices"][0], pert_cv["fold_indices"][0])
+        np.testing.assert_allclose(
+            base_cv["probabilities"][untouched_slice],
+            pert_cv["probabilities"][untouched_slice],
+            atol=1e-12,
+        )
+        self.assertIn("fold_weights", base_cv)
+        np.testing.assert_allclose(
+            base_cv["fold_weights"][0],
+            pert_cv["fold_weights"][0],
+            atol=1e-12,
+        )
+
+        # 2. Label perturbation inside outer fold 0 (with fixed outer fold partition) must have
+        #    zero effect on fold 0's nested-optimized weights or base/blended predictions.
+        n = x.shape[0]
+        fixed_outer_folds = []
+        for val_list in base_cv["fold_indices"]:
+            val_arr = np.asarray(val_list, dtype=np.int64)
+            mask = np.ones(n, dtype=bool)
+            mask[val_arr] = False
+            fixed_outer_folds.append((np.flatnonzero(mask), val_arr))
+
+        y_label_pert = y.copy()
+        y_label_pert[fold0] = (y_label_pert[fold0] + 1) % 7
+        label_pert_cv, _ = _run_soft_voting_cv(
+            x,
+            y_label_pert,
+            specs,
+            auxiliary_datasets=(),
+            explicit_weights=None,
+            optimize_weights=True,
+            n_splits=3,
+            seed=42,
+            outer_folds=fixed_outer_folds,
+        )
+        np.testing.assert_allclose(
+            base_cv["fold_weights"][0],
+            label_pert_cv["fold_weights"][0],
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            base_cv["probabilities"][fold0],
+            label_pert_cv["probabilities"][fold0],
+            atol=1e-12,
+        )
+
+    def test_shared_ensembles_cv_shares_base_fits_and_head_val_has_zero_leakage(self) -> None:
+        from unittest import mock
+
+        from scripts.ml_train import (
+            _evaluate_shared_ensembles_head_validation,
+            _run_shared_ensembles_cv,
+        )
+        from src.ml.ensembles import BaseModelSpec
+
+        rng = np.random.default_rng(107)
+        counts = (24, 12, 12, 30, 24, 18, 15)
+        dim = 10
+        centers = rng.normal(loc=0.0, scale=1.5, size=(7, dim))
+        xs, ys = [], []
+        for cls, count in enumerate(counts):
+            xs.append((centers[cls] + 0.85 * rng.normal(size=(count, dim))).astype(np.float32))
+            ys.append(np.full(count, cls, dtype=np.int64))
+        x = np.vstack(xs)
+        y = np.concatenate(ys)
+
+        specs = (
+            BaseModelSpec(name="lda_raw", model_name="shrinkage_lda", preprocess="raw"),
+            BaseModelSpec(name="logreg_l2", model_name="logistic_regression", preprocess="l2"),
+        )
+
+        # Verify shared CV fits base pipelines strictly n_splits * (inner_splits + 1) * M times
+        orig_build = BaseModelSpec.build_pipeline
+        build_count = {"n": 0}
+
+        def _counting_build(spec_self, *args, **kwargs):
+            build_count["n"] += 1
+            return orig_build(spec_self, *args, **kwargs)
+
+        with mock.patch.object(BaseModelSpec, "build_pipeline", autospec=True, side_effect=_counting_build):
+            shared = _run_shared_ensembles_cv(
+                x,
+                y,
+                specs,
+                optimize_weights=True,
+                stacking_meta_c=1.0,
+                n_splits=3,
+                inner_splits=2,
+                seed=42,
+                include_stacking=True,
+            )
+        # 3 outer folds * (2 inner folds + 1 outer refit) * 2 base models = 18 fits total for BOTH ensembles
+        self.assertEqual(build_count["n"], 3 * (2 + 1) * len(specs))
+        self.assertIn("soft_voting_cv", shared)
+        self.assertIn("stacking_cv", shared)
+        self.assertEqual(shared["soft_voting_cv"]["probabilities"].shape, (x.shape[0], 7))
+        self.assertEqual(shared["stacking_cv"]["probabilities"].shape, (x.shape[0], 7))
+
+        # Verify head_val_comparison fits weights, meta-learner, and post-processing strictly inside head_train
+        head_val, head_train = [], []
+        offset = 0
+        for count in counts:
+            block = list(range(offset, offset + count))
+            head_val.extend(block[:3])
+            head_train.extend(block[3:])
+            offset += count
+
+        hv_base = _evaluate_shared_ensembles_head_validation(
+            x,
+            y,
+            head_train,
+            head_val,
+            specs,
+            auxiliary_datasets=(),
+            explicit_weights=None,
+            optimize_weights=True,
+            stacking_meta_c=1.0,
+            postprocess_method="temperature+logit_bias",
+            postprocess_n_splits=3,
+            inner_splits=2,
+            seed=42,
+        )
+
+        # Scramble head_val labels AND half of head_val features; unmutated head_val predictions
+        # and fitted post-processing parameters must be 100% unchanged.
+        x_pert = x.copy()
+        y_pert = y.copy()
+        hv_arr = np.asarray(head_val, dtype=np.int64)
+        half = hv_arr.size // 2
+        x_pert[hv_arr[:half]] += 500.0
+        y_pert[hv_arr] = (y_pert[hv_arr] + 2) % 7
+
+        hv_pert = _evaluate_shared_ensembles_head_validation(
+            x_pert,
+            y_pert,
+            head_train,
+            head_val,
+            specs,
+            auxiliary_datasets=(),
+            explicit_weights=None,
+            optimize_weights=True,
+            stacking_meta_c=1.0,
+            postprocess_method="temperature+logit_bias",
+            postprocess_n_splits=3,
+            inner_splits=2,
+            seed=42,
+        )
+        for key in ("soft_voting_ensemble", "oof_stacking_ensemble"):
+            self.assertEqual(
+                hv_base[key]["postprocess_params"], hv_pert[key]["postprocess_params"]
+            )
+            np.testing.assert_allclose(
+                hv_base[key]["raw_probabilities"][half:],
+                hv_pert[key]["raw_probabilities"][half:],
+                atol=1e-12,
+            )
+            np.testing.assert_allclose(
+                hv_base[key]["probabilities"][half:],
+                hv_pert[key]["probabilities"][half:],
+                atol=1e-12,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

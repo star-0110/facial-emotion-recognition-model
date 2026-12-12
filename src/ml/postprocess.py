@@ -318,11 +318,18 @@ class PriorLogitAdjuster:
         self.tau_: float = 0.0
         self.priors_: np.ndarray | None = None
 
-    def _effective_bias(self) -> np.ndarray:
+    def effective_bias(self) -> np.ndarray | None:
+        """Return the fitted per-class additive logit bias vector, or None if unfitted."""
         if self.priors_ is None:
-            raise RuntimeError("PriorLogitAdjuster must be fit before calling transform")
+            return None
         log_priors = np.log(np.clip(self.priors_, self.eps, 1.0))
         return -self.tau_ * log_priors
+
+    def _effective_bias(self) -> np.ndarray:
+        bias = self.effective_bias()
+        if bias is None:
+            raise RuntimeError("PriorLogitAdjuster must be fit before calling transform")
+        return bias
 
     def fit(self, oof_probs: np.ndarray, y_true: np.ndarray) -> PriorLogitAdjuster:
         probs = _validate_probs(oof_probs)

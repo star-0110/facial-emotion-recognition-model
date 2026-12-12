@@ -113,7 +113,13 @@ class TestPriorAdjustmentAndLogitBias(unittest.TestCase):
         )
         y = np.array([0, 1, 2, 2], dtype=np.int64)
         # Priors = [0.25, 0.25, 0.5]
-        adjuster = PriorLogitAdjuster(tau=1.0).fit(probs, y)
+        adjuster = PriorLogitAdjuster(tau=1.0)
+        self.assertIsNone(adjuster.effective_bias())
+        adjuster.fit(probs, y)
+        expected_bias = -1.0 * np.log(np.array([0.25, 0.25, 0.5]))
+        eff_bias = adjuster.effective_bias()
+        assert eff_bias is not None
+        np.testing.assert_allclose(eff_bias, expected_bias, atol=1e-9)
         expected_logits = np.log(probs) - 1.0 * np.log(np.array([0.25, 0.25, 0.5])[None, :])
         np.testing.assert_allclose(adjuster.transform_logits(probs), expected_logits, atol=1e-9)
 

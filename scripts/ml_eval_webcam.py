@@ -146,7 +146,8 @@ def predict_webcam_samples(
     no_face_count = 0
 
     for img_path, cls_idx in samples:
-        pil_img = Image.open(img_path).convert("RGB")
+        with Image.open(img_path) as raw_img:
+            pil_img = raw_img.convert("RGB")
         detections = detect_fn(np.asarray(pil_img))
         if not detections:
             no_face_count += 1
@@ -192,6 +193,7 @@ def run_eval_webcam(args: argparse.Namespace) -> dict[str, Any]:
     predictor = ClassicalFERPredictor.from_artifact(
         artifact_path,
         expected_label_map=label_map,
+        expected_mode=cfg.get("preprocess_mode"),
     )
     extra_logit_bias = parse_logit_bias_json_arg(
         args.logit_bias_json, predictor.class_names

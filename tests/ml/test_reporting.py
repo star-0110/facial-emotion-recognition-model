@@ -597,6 +597,7 @@ class TestDLReferenceBaselinesAndLoaders(unittest.TestCase):
 
         imb_data = load_imbalance_study(make_synthetic_imbalance_study())
         assert imb_data is not None
+        self.assertNotIn("category_pure_best", imb_data)
         self.assertEqual(imb_data["best_by_macro_f1"]["run_id"], "unweighted__adasyn__logit_bias")
         self.assertEqual(
             set(imb_data["category_best"].keys()),
@@ -629,6 +630,28 @@ class TestDLReferenceBaselinesAndLoaders(unittest.TestCase):
             load_train_summary({"metadata": {}})
         with self.assertRaises(FileNotFoundError):
             load_train_summary(Path("/nonexistent/path/train_summary.json"))
+
+    def test_validate_metric_block_handles_none_and_rejects_invalid_recall_types(self) -> None:
+        # disgust_recall=None and fear_recall=None fall back to per_class_recall values
+        mode_payload = make_synthetic_mode_ablation()
+        first_cv = mode_payload["runs"][0]["cv_oof"]
+        expected_d = first_cv["per_class_recall"]["disgust"]
+        expected_f = first_cv["per_class_recall"]["fear"]
+        first_cv["disgust_recall"] = None
+        first_cv["fear_recall"] = None
+
+        loaded = load_mode_ablation(mode_payload)
+        assert loaded is not None
+        self.assertAlmostEqual(loaded["runs"][0]["cv_oof"]["disgust_recall"], expected_d)
+        self.assertAlmostEqual(loaded["runs"][0]["cv_oof"]["fear_recall"], expected_f)
+
+        # Non-numeric or boolean recall values raise ValueError (not TypeError)
+        for field in ("disgust_recall", "fear_recall"):
+            for bad_val in ("not_a_number", True, False, [0.5]):
+                bad_payload = make_synthetic_mode_ablation()
+                bad_payload["runs"][0]["cv_oof"][field] = bad_val
+                with self.assertRaises(ValueError, msg=f"field={field}, bad_val={bad_val!r}"):
+                    load_mode_ablation(bad_payload)
 
 
 class TestCoreDiagnosticPlots(unittest.TestCase):
@@ -902,6 +925,47 @@ class TestGenerateReport(unittest.TestCase):
             self.assertIn("CV OOF", md_b)
             for rel_link in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", md_b):
                 _assert_valid_png(self, (report_b.parent / rel_link).resolve())
+
+    def test_generate_report_renders_dynamic_split_counts_and_falls_back_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Case A: Custom dynamic split counts (no hardcoded RAF-DB counts)
+            custom_train = make_synthetic_train_summary(include_test_clean=True)
+            custom_train["metadata"]["train_rows_dedup"] = 420
+            custom_train["metadata"]["head_val_rows"] = 84
+            custom_train["metadata"]["test_rows_clean"] = 105
+
+            report_a = root / "dynamic" / "benchmark_report.md"
+            generate_report(
+                output_report=report_a,
+                figures_dir=root / "dynamic" / "figures",
+                train_summary=custom_train,
+                dl_baselines={},
+            )
+            md_a = report_a.read_text(encoding="utf-8")
+            self.assertIn("N=420", md_a)
+            self.assertIn("N=84", md_a)
+            self.assertIn("N=105", md_a)
+            for hardcoded in ("16,374", "2,457", "3,625"):
+                self.assertNotIn(hardcoded, md_a)
+
+            # Case B: Omitted split counts fall back gracefully without hardcoded RAF-DB counts
+            omitted_train = make_synthetic_train_summary(include_test_clean=True)
+            for key in ("train_rows_dedup", "head_val_rows", "test_rows_clean"):
+                omitted_train["metadata"].pop(key, None)
+
+            report_b = root / "omitted" / "benchmark_report.md"
+            generate_report(
+                output_report=report_b,
+                figures_dir=root / "omitted" / "figures",
+                train_summary=omitted_train,
+                dl_baselines={},
+            )
+            md_b = report_b.read_text(encoding="utf-8")
+            self.assertIn("`head_val`", md_b)
+            self.assertIn("`test_clean`", md_b)
+            for hardcoded in ("16,374", "2,457", "3,625"):
+                self.assertNotIn(hardcoded, md_b)
 
 
 class TestReportCLI(unittest.TestCase):

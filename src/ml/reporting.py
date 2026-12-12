@@ -189,8 +189,21 @@ def _validate_metric_block(
     if excl_acc is not None and (isinstance(excl_acc, bool) or not isinstance(excl_acc, (int, float))):
         raise ValueError(f"{context}.excl_neutral_accuracy must be numeric or None")
 
-    disgust_recall = float(block.get("disgust_recall", per_class["disgust"]))
-    fear_recall = float(block.get("fear_recall", per_class["fear"]))
+    raw_disgust = block.get("disgust_recall")
+    if raw_disgust is None:
+        disgust_recall = per_class["disgust"]
+    elif isinstance(raw_disgust, bool) or not isinstance(raw_disgust, (int, float)):
+        raise ValueError(f"{context}.disgust_recall must be numeric or None")
+    else:
+        disgust_recall = float(raw_disgust)
+
+    raw_fear = block.get("fear_recall")
+    if raw_fear is None:
+        fear_recall = per_class["fear"]
+    elif isinstance(raw_fear, bool) or not isinstance(raw_fear, (int, float)):
+        raise ValueError(f"{context}.fear_recall must be numeric or None")
+    else:
+        fear_recall = float(raw_fear)
 
     cm = block.get("confusion_matrix")
     normalized_cm: list[list[int]] | None = None
@@ -446,22 +459,12 @@ def load_imbalance_study(
         if cat not in category_best:
             category_best[cat] = run
 
-    category_pure_best: dict[str, dict[str, Any]] = {}
-    for run in runs_sorted:
-        cat = run["report_category"]
-        if cat == "oof_postprocessing":
-            if cat not in category_pure_best:
-                category_pure_best[cat] = run
-        elif run["postprocess"] == "none" and cat not in category_pure_best:
-            category_pure_best[cat] = run
-
     return {
         "metadata": dict(payload.get("metadata") or {}),
         "runs": runs,
         "leaderboard": runs_sorted,
         "best_by_macro_f1": best_by_macro_f1,
         "category_best": category_best,
-        "category_pure_best": category_pure_best,
     }
 
 
@@ -1239,6 +1242,13 @@ def _fmt_float(value: float | None, digits: int = 4) -> str:
     return f"{float(value):.{digits}f}"
 
 
+def _fmt_split_count(value: Any) -> str | None:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        return None
+    count = int(value)
+    return f"N={count:,}" if count > 0 else None
+
+
 def _rel_link(target: Path, report_dir: Path) -> str:
     return Path(os.path.relpath(target.resolve(), report_dir.resolve())).as_posix()
 
@@ -1310,6 +1320,20 @@ def generate_report(
     train_data = load_train_summary(train_summary)
     baselines = dict(DL_REFERENCE_BASELINES if dl_baselines is None else dl_baselines)
 
+    train_meta = train_data.get("metadata", {}) if train_data is not None else {}
+    imb_meta = imb_data.get("metadata", {}) if imb_data is not None else {}
+    train_n_label = _fmt_split_count(
+        train_meta.get("train_rows_dedup", imb_meta.get("train_rows_dedup"))
+    )
+    head_val_n_label = _fmt_split_count(train_meta.get("head_val_rows"))
+    test_n_label = _fmt_split_count(
+        train_meta.get("test_rows_clean", imb_meta.get("test_rows_clean"))
+    )
+    train_n_code = f" (`{train_n_label}`)" if train_n_label else ""
+    test_n_code = f" (`{test_n_label}`)" if test_n_label else ""
+    test_n_paren = f" ({test_n_label})" if test_n_label else ""
+    head_val_n_paren = f" ({head_val_n_label})" if head_val_n_label else ""
+
     figures: dict[str, dict[str, str]] = {}
 
     def _register_figure(key: str, path: Path) -> str:
@@ -1342,7 +1366,7 @@ def generate_report(
                     [
                         f"**{winning_ensemble}** (Post-Processed)",
                         "ML Ensemble",
-                        "RAF-DB `test_clean` (N=3,625)",
+                        f"RAF-DB `test_clean`{test_n_paren}",
                         _fmt_float(m["accuracy"]),
                         f"**{_fmt_float(m['macro_f1'])}**",
                         _fmt_float(m["excl_neutral_accuracy"]),
@@ -1367,7 +1391,7 @@ def generate_report(
                     [
                         f"**{winning_standalone}** (Post-Processed)",
                         "Classical ML Winner",
-                        "RAF-DB `test_clean` (N=3,625)",
+                        f"RAF-DB `test_clean`{test_n_paren}",
                         _fmt_float(m["accuracy"]),
                         f"**{_fmt_float(m['macro_f1'])}**",
                         _fmt_float(m["excl_neutral_accuracy"]),
@@ -1683,9 +1707,8 @@ def generate_report(
     sections.append(
         "> **Evaluation Protocol Note:** Classical ML hyperparameter tuning, feature transforms, "
         "class-imbalance resampling, ensembling, and OOF post-processing are fit strictly within "
-        "deduplicated RAF-DB training folds (`N=16,374`), with zero leakage from held-out "
-        "`test_clean` (`N=3,625`). Reference baselines clearly annotate evaluation split sizes "
-        "(untuned LogReg full test `N=4,095` vs Stage-1/Stage-2 DL baselines on `test_clean` `N=3,625`)."
+        f"deduplicated RAF-DB training folds{train_n_code}, with zero leakage from held-out "
+        f"`test_clean`{test_n_code}. Reference baselines clearly annotate their evaluation split sizes."
     )
 
     # Executive Summary
@@ -1731,14 +1754,14 @@ def generate_report(
                 else ""
             )
             exec_bullets.append(
-                f"- **Winning Ensemble on Held-Out `test_clean` (`N=3,625`):** `{sel['winning_ensemble']}` "
+                f"- **Winning Ensemble on Held-Out `test_clean`{test_n_code}:** `{sel['winning_ensemble']}` "
                 f"post-processed achieved **Acc {ens_m['accuracy']:.4f}**, **Macro-F1 {ens_m['macro_f1']:.4f}**"
                 f"{delta_s1}{delta_s2} "
                 f"(Excl-Neutral Macro-F1 {ens_m['excl_neutral_macro_f1']:.4f}, "
                 f"Disgust recall {ens_m['disgust_recall']:.4f}, Fear recall {ens_m['fear_recall']:.4f})."
             )
             exec_bullets.append(
-                f"- **Winning Standalone on Held-Out `test_clean` (`N=3,625`):** `{sel['winning_standalone']}` "
+                f"- **Winning Standalone on Held-Out `test_clean`{test_n_code}:** `{sel['winning_standalone']}` "
                 f"post-processed achieved **Acc {std_m['accuracy']:.4f}**, **Macro-F1 {std_m['macro_f1']:.4f}** "
                 f"(Excl-Neutral Macro-F1 {std_m['excl_neutral_macro_f1']:.4f}, "
                 f"Disgust recall {std_m['disgust_recall']:.4f}, Fear recall {std_m['fear_recall']:.4f})."
@@ -1750,10 +1773,13 @@ def generate_report(
                 f"`{sel['winning_ensemble']}` (CV Macro-F1 {sel['winning_ensemble_cv_macro_f1']:.4f})."
             )
     if logreg_f1 is not None and stage1_f1 is not None and stage2_f1 is not None:
+        logreg_split = baselines["untuned_logreg_harmonized"].get("split", "full test")
+        stage1_split = baselines["stage1_pytorch_mlp_head"].get("split", "test_clean")
+        stage2_split = baselines["stage2_finetuned_convnext_rafdb"].get("split", "test_clean")
         exec_bullets.append(
-            f"- **Recorded Reference Anchors:** Untuned LogReg Macro-F1 `{float(logreg_f1):.4f}` (full test `N=4,095`), "
-            f"Stage-1 Frozen PyTorch MLP Macro-F1 `{float(stage1_f1):.4f}` (`test_clean` `N=3,625`), "
-            f"Stage-2 Fine-Tuned ConvNeXt Macro-F1 `{float(stage2_f1):.4f}` (RAF-DB `test_clean`) "
+            f"- **Recorded Reference Anchors:** Untuned LogReg Macro-F1 `{float(logreg_f1):.4f}` ({logreg_split}), "
+            f"Stage-1 Frozen PyTorch MLP Macro-F1 `{float(stage1_f1):.4f}` ({stage1_split}), "
+            f"Stage-2 Fine-Tuned ConvNeXt Macro-F1 `{float(stage2_f1):.4f}` ({stage2_split}) "
             f"to `{baselines.get('stage2_finetuned_convnext_multidataset', {}).get('macro_f1', 0.8476):.4f}` (Multi-Dataset)."
         )
 
@@ -1955,7 +1981,7 @@ def generate_report(
                 split_rows.append(
                     [
                         f"`{cand_key}`",
-                        "`head_val` (N=2,457)",
+                        f"`head_val`{head_val_n_paren}",
                         stage_label,
                         _fmt_float(m["accuracy"]),
                         _fmt_float(m["macro_f1"]),
@@ -1978,7 +2004,7 @@ def generate_report(
                 split_rows.append(
                     [
                         f"**`{label_name}`**",
-                        "**`test_clean` (N=3,625)**",
+                        f"**`test_clean`{test_n_paren}**",
                         stage_label,
                         _fmt_float(m["accuracy"]),
                         f"**{_fmt_float(m['macro_f1'])}**",

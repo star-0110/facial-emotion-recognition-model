@@ -223,6 +223,19 @@ class TestEvaluation(unittest.TestCase):
         self.assertAlmostEqual(rel["bin_confidences"][1], 0.85, places=12)
         self.assertAlmostEqual(rel["bin_accuracies"][1], 0.5, places=12)
 
+    def test_compute_calibration_reliability_rejects_out_of_range_labels(self) -> None:
+        probs = np.array(
+            [
+                [0.7, 0.2, 0.1],
+                [0.1, 0.8, 0.1],
+            ],
+            dtype=np.float64,
+        )
+        with self.assertRaisesRegex(ValueError, "y_true"):
+            compute_calibration_reliability(np.array([-1, 0], dtype=np.int64), probs, n_bins=2)
+        with self.assertRaisesRegex(ValueError, "y_true"):
+            compute_calibration_reliability(np.array([0, 3], dtype=np.int64), probs, n_bins=2)
+
 
 if __name__ == "__main__":
     unittest.main()

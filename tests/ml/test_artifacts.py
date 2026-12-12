@@ -254,6 +254,32 @@ class TestArtifactSerialization(unittest.TestCase):
             with self.assertRaises(ArtifactCompatibilityError):
                 load_artifact(art_path)
 
+    def test_prior_adjustment_artifact_exports_effective_bias_via_public_api(self) -> None:
+        x, y = _make_dataset(seed=54, dim=10)
+        spec = BaseModelSpec(name="lda_raw", model_name="shrinkage_lda", preprocess="raw")
+        est = spec.build_pipeline(seed=42, y_train=y).fit(x, y)
+        post = PostprocessPipeline(method="prior_adjustment", tau=1.0).fit(est.predict_proba(x), y)
+        bundle = ArtifactBundle(
+            estimator=est,
+            postprocess=post,
+            metadata={
+                "artifact_type": "standalone",
+                "model_name": "shrinkage_lda",
+                "rafdb_mode": "harmonized",
+                "embedding_dim": 10,
+                "preprocess": "raw",
+                "base_models": [spec.to_dict()],
+                "label_map": default_label_map(),
+            },
+        )
+        expected_bias = post.adjuster_.effective_bias()
+        assert expected_bias is not None
+        np.testing.assert_allclose(
+            bundle.metadata["postprocess"]["tuned_logit_bias"],
+            expected_bias,
+            atol=1e-12,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

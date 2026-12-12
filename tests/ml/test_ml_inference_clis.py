@@ -44,7 +44,13 @@ class _TinyBackbone(torch.nn.Module):
         return self.proj(self.flatten(x))
 
 
-def _build_temp_artifact(root: Path, *, dim: int = 16) -> Path:
+def _build_temp_artifact(
+    root: Path,
+    *,
+    dim: int = 16,
+    rafdb_mode: str = "harmonized",
+    filename: str = "best_ensemble.joblib",
+) -> Path:
     rng = np.random.default_rng(73)
     counts = (18, 12, 12, 24, 18, 15, 12)
     centers = rng.normal(loc=0.0, scale=2.0, size=(7, dim))
@@ -67,7 +73,7 @@ def _build_temp_artifact(root: Path, *, dim: int = 16) -> Path:
         metadata={
             "artifact_type": "soft_voting_ensemble",
             "model_name": "soft_voting_ensemble",
-            "rafdb_mode": "harmonized",
+            "rafdb_mode": rafdb_mode,
             "embedding_dim": dim,
             "preprocess": "heterogeneous",
             "pca_components": None,
@@ -76,7 +82,7 @@ def _build_temp_artifact(root: Path, *, dim: int = 16) -> Path:
             "seed": 42,
         },
     )
-    art_path = root / "best_ensemble.joblib"
+    art_path = root / filename
     save_artifact(bundle, art_path)
     return art_path
 
@@ -248,6 +254,120 @@ class TestMLPredictImageCLI(unittest.TestCase):
                 )
             self.assertNotEqual(rc_bad_weight, 0)
             self.assertIn("--blend-dl", stderr.getvalue())
+
+    def test_predict_image_json_redirects_backbone_loader_stdout_to_stderr(self) -> None:
+        import scripts.ml_predict_image as pred_cli
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            art_path = _build_temp_artifact(root, dim=16)
+            cfg_path = _write_test_config(root)
+            img_path = root / "sample.png"
+            rng = np.random.default_rng(23)
+            Image.fromarray(rng.integers(0, 255, size=(180, 180, 3), dtype=np.uint8)).save(img_path)
+
+            torch.manual_seed(9)
+            backbone = _TinyBackbone(out_dim=16).eval()
+
+            def _noisy_loader(*_args, **_kwargs):
+                print("Loading DINOv3 backbone from checkpoint...")
+                print("Resolved device: cpu")
+                print("Backbone ready.")
+                return backbone, None, None
+
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with (
+                mock.patch.object(
+                    pred_cli,
+                    "load_backbone_and_optional_dl_head",
+                    side_effect=_noisy_loader,
+                ),
+                mock.patch.object(
+                    pred_cli,
+                    "detect_faces_with_eyes",
+                    return_value=[],
+                ),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                rc = pred_cli.main(
+                    [
+                        str(img_path),
+                        "--artifact",
+                        str(art_path),
+                        "--config",
+                        str(cfg_path),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 0, msg=stderr.getvalue())
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual(payload["mode"], "classical_ml")
+            self.assertIn("Loading DINOv3 backbone", stderr.getvalue())
+
+    def test_all_inference_clis_reject_mismatched_rafdb_preprocess_mode(self) -> None:
+        import app.live_fer_ml as live_ml
+        import scripts.ml_eval_webcam as eval_cli
+        import scripts.ml_predict_image as pred_cli
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg_path = _write_test_config(root)  # preprocess_mode: "harmonized"
+            img_path = root / "sample.png"
+            rng = np.random.default_rng(31)
+            Image.fromarray(rng.integers(0, 255, size=(120, 120, 3), dtype=np.uint8)).save(img_path)
+            eval_dir = root / "webcam_eval"
+            (eval_dir / "anger").mkdir(parents=True)
+            Image.fromarray(rng.integers(0, 255, size=(120, 120, 3), dtype=np.uint8)).save(
+                eval_dir / "anger" / "img0.png"
+            )
+
+            for bad_mode in ("raw", "degraded"):
+                bad_art = _build_temp_artifact(
+                    root,
+                    dim=16,
+                    rafdb_mode=bad_mode,
+                    filename=f"model_{bad_mode}.joblib",
+                )
+
+                # 1. ml_predict_image
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    rc_pred = pred_cli.main(
+                        [str(img_path), "--artifact", str(bad_art), "--config", str(cfg_path)]
+                    )
+                self.assertNotEqual(rc_pred, 0, msg=f"ml_predict_image accepted mode={bad_mode}")
+                self.assertIn("mode mismatch", stderr.getvalue().lower())
+
+                # 2. ml_eval_webcam
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    rc_eval = eval_cli.main(
+                        [
+                            "--artifact",
+                            str(bad_art),
+                            "--config",
+                            str(cfg_path),
+                            "--eval-dir",
+                            str(eval_dir),
+                        ]
+                    )
+                self.assertNotEqual(rc_eval, 0, msg=f"ml_eval_webcam accepted mode={bad_mode}")
+                self.assertIn("mode mismatch", stderr.getvalue().lower())
+
+                # 3. live_fer_ml
+                stderr = io.StringIO()
+                with (
+                    mock.patch.object(live_ml, "open_webcam") as mock_cam,
+                    redirect_stderr(stderr),
+                ):
+                    rc_live = live_ml.main(
+                        ["--artifact", str(bad_art), "--config", str(cfg_path)]
+                    )
+                self.assertNotEqual(rc_live, 0, msg=f"live_fer_ml accepted mode={bad_mode}")
+                self.assertIn("mode mismatch", stderr.getvalue().lower())
+                mock_cam.assert_not_called()
 
 
 class TestMLEvalWebcamCLI(unittest.TestCase):

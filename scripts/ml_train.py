@@ -27,6 +27,7 @@ from src.ml.ensembles import (
     BaseModelSpec,
     OOFStackingEnsemble,
     SoftVotingEnsemble,
+    _normalize_weights,
     _predict_aligned,
     default_diverse_base_specs,
     evaluate_ensemble_head_validation,
@@ -36,12 +37,13 @@ from src.ml.ensembles import (
 from src.ml.evaluation import (
     LABELS,
     _stack_with_auxiliary,
+    _validate_auxiliary_datasets,
     compute_calibration_reliability,
     compute_metrics,
 )
 from src.ml.features import DIM_REDUCTION_PREPROCESS, VALID_PREPROCESS
 from src.ml.imbalance import VALID_SAMPLERS, VALID_WEIGHTING_STRATEGIES
-from src.ml.models import ALL_MODELS
+from src.ml.models import ALL_MODELS, build_model
 from src.ml.postprocess import (
     PostprocessPipeline,
     evaluate_oof_postprocess,
@@ -74,9 +76,14 @@ class SinglePassTestEvaluator:
         labels_list = list(LABELS)
         for role, bundle in bundles.items():
             raw_probs = bundle.predict_proba(self._x_test, apply_postprocess=False)
-            raw_preds = bundle.predict(self._x_test, apply_postprocess=False)
-            post_probs = bundle.predict_proba(self._x_test, apply_postprocess=True)
-            post_preds = bundle.predict(self._x_test, apply_postprocess=True)
+            raw_preds = np.argmax(raw_probs, axis=1).astype(np.int64)
+            postprocess = getattr(bundle, "postprocess", None)
+            if postprocess is not None:
+                post_probs = postprocess.transform_proba(raw_probs)
+                post_preds = postprocess.predict(raw_probs)
+            else:
+                post_probs = raw_probs
+                post_preds = raw_preds
 
             results[role] = {
                 "raw": compute_metrics(self._y_test, raw_preds),
@@ -142,6 +149,176 @@ def _parse_base_models_arg(
     return tuple(specs)
 
 
+def _blend_weighted_probs(
+    base_probs: Sequence[np.ndarray],
+    weights: np.ndarray,
+) -> np.ndarray:
+    n_samples, n_classes = base_probs[0].shape
+    blended = np.zeros((n_samples, n_classes), dtype=np.float64)
+    for m_idx, w in enumerate(weights):
+        weight = float(w)
+        if weight == 0.0:
+            continue
+        blended += weight * base_probs[m_idx]
+    row_sums = blended.sum(axis=1, keepdims=True)
+    if (
+        not np.all(np.isfinite(blended))
+        or np.any(blended < 0.0)
+        or np.any(row_sums <= 0.0)
+    ):
+        raise RuntimeError("Soft-voting blend produced invalid probability rows")
+    return blended / row_sums
+
+
+def _run_shared_ensembles_cv(
+    x: np.ndarray,
+    y: np.ndarray,
+    base_specs: Sequence[BaseModelSpec],
+    *,
+    auxiliary_datasets: Sequence[tuple[np.ndarray, np.ndarray]] = (),
+    explicit_weights: list[float] | None = None,
+    optimize_weights: bool = False,
+    stacking_meta_c: float = 1.0,
+    n_splits: int = 5,
+    inner_splits: int = 3,
+    seed: int = 42,
+    include_stacking: bool = True,
+    outer_folds: Sequence[tuple[Sequence[int] | np.ndarray, Sequence[int] | np.ndarray]]
+    | None = None,
+) -> dict[str, Any]:
+    """Run leak-free outer CV sharing outer- and inner-fold base fits across SoftVoting & Stacking.
+
+    When ``optimize_weights=True``, each outer fold optimizes soft-voting weights strictly on
+    inner OOF base predictions generated inside that outer fold's ``train_idx`` (zero leakage
+    from ``val_idx``). Those same inner OOF predictions and outer-fold refitted base pipelines
+    are shared directly with ``OOFStackingEnsemble`` CV when ``include_stacking=True``.
+    """
+    x_arr = np.asarray(x, dtype=np.float32)
+    y_arr = np.asarray(y, dtype=np.int64)
+    validated_aux = _validate_auxiliary_datasets(auxiliary_datasets, x_arr.shape[1])
+
+    n_samples = x_arr.shape[0]
+    n_models = len(base_specs)
+    n_classes = len(LABELS)
+    fixed_weights = (
+        None if optimize_weights else _normalize_weights(explicit_weights, n_models)
+    )
+    need_inner_oof = bool(optimize_weights or include_stacking)
+
+    if outer_folds is not None:
+        resolved_folds = [
+            (np.asarray(tr, dtype=np.int64), np.asarray(va, dtype=np.int64))
+            for tr, va in outer_folds
+        ]
+    else:
+        outer_skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+        resolved_folds = list(outer_skf.split(x_arr, y_arr))
+
+    base_outer_oof = [
+        np.zeros((n_samples, n_classes), dtype=np.float64) for _ in range(n_models)
+    ]
+    soft_voting_oof = np.zeros((n_samples, n_classes), dtype=np.float64)
+    stacking_oof = (
+        np.zeros((n_samples, n_classes), dtype=np.float64) if include_stacking else None
+    )
+    fold_indices: list[list[int]] = []
+    soft_voting_fold_weights: list[list[float]] = []
+
+    for fold_idx, (train_idx, val_idx) in enumerate(resolved_folds):
+        fold_seed = seed + fold_idx
+        fold_indices.append(val_idx.tolist())
+        x_tr_primary = x_arr[train_idx]
+        y_tr_primary = y_arr[train_idx]
+        x_va = x_arr[val_idx]
+
+        inner_base_oof: list[np.ndarray] | None = None
+        if need_inner_oof:
+            inner_skf = StratifiedKFold(
+                n_splits=inner_splits, shuffle=True, random_state=fold_seed
+            )
+            inner_base_oof = [
+                np.zeros((train_idx.shape[0], n_classes), dtype=np.float64)
+                for _ in range(n_models)
+            ]
+            for inner_idx, (in_tr, in_va) in enumerate(
+                inner_skf.split(x_tr_primary, y_tr_primary)
+            ):
+                in_fit_x, in_fit_y = _stack_with_auxiliary(
+                    x_tr_primary[in_tr], y_tr_primary[in_tr], validated_aux
+                )
+                for m_idx, spec in enumerate(base_specs):
+                    in_pipe = spec.build_pipeline(
+                        seed=fold_seed + inner_idx * 100 + m_idx,
+                        y_train=in_fit_y,
+                    )
+                    in_pipe.fit(in_fit_x, in_fit_y)
+                    inner_base_oof[m_idx][in_va] = _predict_aligned(
+                        in_pipe, x_tr_primary[in_va], n_classes=n_classes
+                    )
+
+        fit_x, fit_y = _stack_with_auxiliary(x_tr_primary, y_tr_primary, validated_aux)
+        val_base_probs: list[np.ndarray] = []
+        for m_idx, spec in enumerate(base_specs):
+            outer_pipe = spec.build_pipeline(
+                seed=fold_seed + 10000 + m_idx,
+                y_train=fit_y,
+            )
+            outer_pipe.fit(fit_x, fit_y)
+            val_p = _predict_aligned(outer_pipe, x_va, n_classes=n_classes)
+            val_base_probs.append(val_p)
+            base_outer_oof[m_idx][val_idx] = val_p
+
+        if optimize_weights:
+            assert inner_base_oof is not None
+            fold_weights = optimize_soft_voting_weights(inner_base_oof, y_tr_primary)
+        else:
+            assert fixed_weights is not None
+            fold_weights = fixed_weights
+
+        soft_voting_fold_weights.append(fold_weights.tolist())
+        soft_voting_oof[val_idx] = _blend_weighted_probs(val_base_probs, fold_weights)
+
+        if include_stacking:
+            assert inner_base_oof is not None and stacking_oof is not None
+            meta_est = build_model(
+                "logistic_regression",
+                seed=fold_seed,
+                params={"C": float(stacking_meta_c)},
+            )
+            meta_est.fit(np.hstack(inner_base_oof), y_tr_primary)
+            stacking_oof[val_idx] = _predict_aligned(
+                meta_est, np.hstack(val_base_probs), n_classes=n_classes
+            )
+
+    if optimize_weights:
+        final_weights = optimize_soft_voting_weights(base_outer_oof, y_arr).tolist()
+    else:
+        assert fixed_weights is not None
+        final_weights = fixed_weights.tolist()
+
+    sv_preds = np.argmax(soft_voting_oof, axis=1).astype(np.int64)
+    result: dict[str, Any] = {
+        "soft_voting_cv": {
+            "probabilities": soft_voting_oof,
+            "predictions": sv_preds,
+            "metrics": compute_metrics(y_arr, sv_preds),
+            "fold_indices": fold_indices,
+            "fold_weights": soft_voting_fold_weights,
+        },
+        "soft_voting_weights": final_weights,
+        "base_outer_oof": base_outer_oof,
+    }
+    if include_stacking and stacking_oof is not None:
+        st_preds = np.argmax(stacking_oof, axis=1).astype(np.int64)
+        result["stacking_cv"] = {
+            "probabilities": stacking_oof,
+            "predictions": st_preds,
+            "metrics": compute_metrics(y_arr, st_preds),
+            "fold_indices": fold_indices,
+        }
+    return result
+
+
 def _run_soft_voting_cv(
     x: np.ndarray,
     y: np.ndarray,
@@ -152,75 +329,133 @@ def _run_soft_voting_cv(
     optimize_weights: bool,
     n_splits: int,
     seed: int,
+    inner_splits: int = 3,
+    outer_folds: Sequence[tuple[Sequence[int] | np.ndarray, Sequence[int] | np.ndarray]]
+    | None = None,
 ) -> tuple[dict[str, Any], list[float]]:
-    if not optimize_weights:
-        ens = SoftVotingEnsemble(base_specs, weights=explicit_weights, seed=seed)
-        cv = run_ensemble_cv(
-            x,
-            y,
-            ens,
-            auxiliary_datasets=auxiliary_datasets,
-            n_splits=n_splits,
-            seed=seed,
-        )
-        n_models = len(base_specs)
-        if explicit_weights is None:
-            resolved = [1.0 / n_models] * n_models
-        else:
-            arr = np.asarray(explicit_weights, dtype=np.float64)
-            resolved = (arr / float(arr.sum())).tolist()
-        return cv, resolved
+    shared = _run_shared_ensembles_cv(
+        x,
+        y,
+        base_specs,
+        auxiliary_datasets=auxiliary_datasets,
+        explicit_weights=explicit_weights,
+        optimize_weights=optimize_weights,
+        n_splits=n_splits,
+        inner_splits=inner_splits,
+        seed=seed,
+        include_stacking=False,
+        outer_folds=outer_folds,
+    )
+    return shared["soft_voting_cv"], shared["soft_voting_weights"]
 
-    # Strictly cross-fitted OOF weight search: fit base models per outer fold,
-    # optimize weights strictly on complementary folds for each held-out fold.
-    x_arr = np.asarray(x, dtype=np.float32)
-    y_arr = np.asarray(y, dtype=np.int64)
-    n_samples = x_arr.shape[0]
-    n_models = len(base_specs)
+
+def _evaluate_shared_ensembles_head_validation(
+    x_full: np.ndarray,
+    y_full: np.ndarray,
+    head_train_indices: Sequence[int],
+    head_val_indices: Sequence[int],
+    base_specs: Sequence[BaseModelSpec],
+    *,
+    auxiliary_datasets: Sequence[tuple[np.ndarray, np.ndarray]],
+    explicit_weights: list[float] | None,
+    optimize_weights: bool,
+    stacking_meta_c: float,
+    postprocess_method: str,
+    postprocess_n_splits: int,
+    inner_splits: int,
+    seed: int,
+) -> dict[str, dict[str, Any]]:
+    """Fit soft-voting & stacking ensembles + post-processing strictly inside head_train, score head_val."""
+    x_arr = np.asarray(x_full, dtype=np.float32)
+    y_arr = np.asarray(y_full, dtype=np.int64)
+    train_idx = list(head_train_indices)
+    val_idx = list(head_val_indices)
+    if len(set(train_idx)) != len(train_idx):
+        raise ValueError("Head train indices contain duplicates")
+    if len(set(val_idx)) != len(val_idx):
+        raise ValueError("Head validation indices contain duplicates")
+    if set(train_idx).intersection(val_idx):
+        raise ValueError("Head train and validation indices overlap")
+    validated_aux = _validate_auxiliary_datasets(auxiliary_datasets, x_arr.shape[1])
+
+    x_head_train = x_arr[np.asarray(train_idx, dtype=np.int64)]
+    y_head_train = y_arr[np.asarray(train_idx, dtype=np.int64)]
+    x_head_val = x_arr[np.asarray(val_idx, dtype=np.int64)]
+    y_head_val = y_arr[np.asarray(val_idx, dtype=np.int64)]
     n_classes = len(LABELS)
 
-    base_oof = [np.zeros((n_samples, n_classes), dtype=np.float64) for _ in range(n_models)]
-    fold_indices: list[list[int]] = []
-    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
-
-    for fold_idx, (train_idx, val_idx) in enumerate(skf.split(x_arr, y_arr)):
-        fit_x, fit_y = _stack_with_auxiliary(
-            x_arr[train_idx], y_arr[train_idx], auxiliary_datasets
-        )
-        fold_indices.append(val_idx.tolist())
-        for m_idx, spec in enumerate(base_specs):
-            pipe = spec.build_pipeline(seed=seed + fold_idx + m_idx, y_train=fit_y)
-            pipe.fit(fit_x, fit_y)
-            base_oof[m_idx][val_idx] = _predict_aligned(
-                pipe, x_arr[val_idx], n_classes=n_classes
-            )
-
-    blended_oof = np.zeros((n_samples, n_classes), dtype=np.float64)
-    for val_list in fold_indices:
-        val_arr = np.asarray(val_list, dtype=np.int64)
-        train_mask = np.ones(n_samples, dtype=bool)
-        train_mask[val_arr] = False
-        fold_weights = optimize_soft_voting_weights(
-            [p[train_mask] for p in base_oof],
-            y_arr[train_mask],
-        )
-        fold_blend = np.zeros((val_arr.shape[0], n_classes), dtype=np.float64)
-        for m_idx, w in enumerate(fold_weights):
-            fold_blend += float(w) * base_oof[m_idx][val_arr]
-        fold_blend /= fold_blend.sum(axis=1, keepdims=True)
-        blended_oof[val_arr] = fold_blend
-
-    final_weights = optimize_soft_voting_weights(base_oof, y_arr).tolist()
-    preds = np.argmax(blended_oof, axis=1).astype(np.int64)
-    return (
-        {
-            "probabilities": blended_oof,
-            "predictions": preds,
-            "metrics": compute_metrics(y_arr, preds),
-            "fold_indices": fold_indices,
-        },
-        final_weights,
+    # Strictly nested CV inside head_train for leak-free weights, meta-features, and post-processing
+    head_shared = _run_shared_ensembles_cv(
+        x_head_train,
+        y_head_train,
+        base_specs,
+        auxiliary_datasets=validated_aux,
+        explicit_weights=explicit_weights,
+        optimize_weights=optimize_weights,
+        stacking_meta_c=stacking_meta_c,
+        n_splits=postprocess_n_splits,
+        inner_splits=inner_splits,
+        seed=seed,
+        include_stacking=True,
     )
+
+    # Single refit of base pipelines on head_train (+ aux), shared across both ensembles
+    fit_x, fit_y = _stack_with_auxiliary(x_head_train, y_head_train, validated_aux)
+    head_val_base_probs: list[np.ndarray] = []
+    for m_idx, spec in enumerate(base_specs):
+        pipe = spec.build_pipeline(seed=seed + 10000 + m_idx, y_train=fit_y)
+        pipe.fit(fit_x, fit_y)
+        head_val_base_probs.append(_predict_aligned(pipe, x_head_val, n_classes=n_classes))
+
+    sv_weights = np.asarray(head_shared["soft_voting_weights"], dtype=np.float64)
+    sv_raw_probs = _blend_weighted_probs(head_val_base_probs, sv_weights)
+
+    head_meta_est = build_model(
+        "logistic_regression",
+        seed=seed,
+        params={"C": float(stacking_meta_c)},
+    )
+    head_meta_est.fit(np.hstack(head_shared["base_outer_oof"]), y_head_train)
+    st_raw_probs = _predict_aligned(
+        head_meta_est, np.hstack(head_val_base_probs), n_classes=n_classes
+    )
+
+    def _finalize_candidate(
+        raw_probs: np.ndarray,
+        oof_train_probs: np.ndarray,
+    ) -> dict[str, Any]:
+        raw_preds = np.argmax(raw_probs, axis=1).astype(np.int64)
+        raw_metrics = compute_metrics(y_head_val, raw_preds)
+        if postprocess_method == "none":
+            post_pipeline = PostprocessPipeline(method="none")
+            final_probs = raw_probs
+            final_preds = raw_preds
+            final_metrics = raw_metrics
+        else:
+            post_pipeline = PostprocessPipeline(method=postprocess_method).fit(
+                oof_train_probs, y_head_train
+            )
+            final_probs = post_pipeline.transform_proba(raw_probs)
+            final_preds = post_pipeline.predict(raw_probs)
+            final_metrics = compute_metrics(y_head_val, final_preds)
+        return {
+            "raw_probabilities": raw_probs,
+            "raw_predictions": raw_preds,
+            "raw_metrics": raw_metrics,
+            "probabilities": final_probs,
+            "predictions": final_preds,
+            "metrics": final_metrics,
+            "postprocess_params": post_pipeline.to_dict(),
+        }
+
+    return {
+        "soft_voting_ensemble": _finalize_candidate(
+            sv_raw_probs, head_shared["soft_voting_cv"]["probabilities"]
+        ),
+        "oof_stacking_ensemble": _finalize_candidate(
+            st_raw_probs, head_shared["stacking_cv"]["probabilities"]
+        ),
+    }
 
 
 def _summarize_cv_candidate(
@@ -384,6 +619,11 @@ def main(argv: list[str] | None = None) -> int:
         sampler=args.standalone_sampler,
     )
     base_specs = _parse_base_models_arg(args.base_models_json, seed=args.seed)
+    if args.soft_voting_weights is not None:
+        try:
+            _normalize_weights(args.soft_voting_weights, len(base_specs))
+        except ValueError as exc:
+            raise SystemExit(f"Invalid --soft-voting-weights: {exc}") from exc
 
     # 1. Outer Stratified CV + nested cross-fitted OOF post-processing (zero test_clean access)
     standalone_cv = run_ensemble_cv(
@@ -401,16 +641,21 @@ def main(argv: list[str] | None = None) -> int:
         n_bins=args.calibration_bins,
     )
 
-    soft_voting_cv, soft_voting_weights = _run_soft_voting_cv(
+    shared_ensembles_cv = _run_shared_ensembles_cv(
         data.train_embeddings,
         data.train_labels,
         base_specs,
         auxiliary_datasets=data.auxiliary_datasets,
         explicit_weights=args.soft_voting_weights,
         optimize_weights=args.optimize_soft_voting_weights,
+        stacking_meta_c=args.stacking_meta_c,
         n_splits=args.n_splits,
+        inner_splits=args.stacking_splits,
         seed=args.seed,
+        include_stacking=True,
     )
+    soft_voting_cv = shared_ensembles_cv["soft_voting_cv"]
+    soft_voting_weights = shared_ensembles_cv["soft_voting_weights"]
     soft_voting_cv_summary, _ = _summarize_cv_candidate(
         soft_voting_cv,
         data.train_labels,
@@ -419,20 +664,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     soft_voting_cv_summary["weights"] = soft_voting_weights
 
-    stacking_template = OOFStackingEnsemble(
-        base_specs,
-        meta_C=args.stacking_meta_c,
-        n_splits=args.stacking_splits,
-        seed=args.seed,
-    )
-    stacking_cv = run_ensemble_cv(
-        data.train_embeddings,
-        data.train_labels,
-        stacking_template,
-        auxiliary_datasets=data.auxiliary_datasets,
-        n_splits=args.n_splits,
-        seed=args.seed,
-    )
+    stacking_cv = shared_ensembles_cv["stacking_cv"]
     stacking_cv_summary, _ = _summarize_cv_candidate(
         stacking_cv,
         data.train_labels,
@@ -442,50 +674,43 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2. 1:1 comparison on existing PyTorch head validation split (strictly fit on head_train)
     head_val_y = data.full_train_labels[np.asarray(data.head_val_indices, dtype=np.int64)]
-    head_candidates: dict[str, Any] = {
-        "standalone": standalone_spec,
-        "soft_voting_ensemble": SoftVotingEnsemble(
-            base_specs,
-            weights=(
-                args.soft_voting_weights
-                if not args.optimize_soft_voting_weights
-                else None
-            ),
-            seed=args.seed,
-        ),
-        "oof_stacking_ensemble": stacking_template,
-    }
     head_postprocess_splits = min(3, args.n_splits)
-    if args.optimize_soft_voting_weights:
-        head_train_idx = np.asarray(data.head_train_indices, dtype=np.int64)
-        _, head_sv_weights = _run_soft_voting_cv(
-            data.full_train_embeddings[head_train_idx],
-            data.full_train_labels[head_train_idx],
-            base_specs,
-            auxiliary_datasets=data.auxiliary_datasets,
-            explicit_weights=None,
-            optimize_weights=True,
-            n_splits=head_postprocess_splits,
-            seed=args.seed,
-        )
-        head_candidates["soft_voting_ensemble"] = SoftVotingEnsemble(
-            base_specs, weights=head_sv_weights, seed=args.seed
-        )
+    head_inner_splits = min(args.stacking_splits, head_postprocess_splits)
+    labels_list = list(LABELS)
+
+    hv_standalone = evaluate_ensemble_head_validation(
+        data.full_train_embeddings,
+        data.full_train_labels,
+        data.head_train_indices,
+        data.head_val_indices,
+        standalone_spec,
+        auxiliary_datasets=data.auxiliary_datasets,
+        postprocess_method=args.postprocess,
+        postprocess_n_splits=head_postprocess_splits,
+        seed=args.seed,
+    )
+    hv_ensembles = _evaluate_shared_ensembles_head_validation(
+        data.full_train_embeddings,
+        data.full_train_labels,
+        data.head_train_indices,
+        data.head_val_indices,
+        base_specs,
+        auxiliary_datasets=data.auxiliary_datasets,
+        explicit_weights=args.soft_voting_weights,
+        optimize_weights=args.optimize_soft_voting_weights,
+        stacking_meta_c=args.stacking_meta_c,
+        postprocess_method=args.postprocess,
+        postprocess_n_splits=head_postprocess_splits,
+        inner_splits=head_inner_splits,
+        seed=args.seed,
+    )
 
     head_val_comparison: dict[str, Any] = {}
-    labels_list = list(LABELS)
-    for key, candidate in head_candidates.items():
-        hv = evaluate_ensemble_head_validation(
-            data.full_train_embeddings,
-            data.full_train_labels,
-            data.head_train_indices,
-            data.head_val_indices,
-            candidate,
-            auxiliary_datasets=data.auxiliary_datasets,
-            postprocess_method=args.postprocess,
-            postprocess_n_splits=head_postprocess_splits,
-            seed=args.seed,
-        )
+    for key, hv in (
+        ("standalone", hv_standalone),
+        ("soft_voting_ensemble", hv_ensembles["soft_voting_ensemble"]),
+        ("oof_stacking_ensemble", hv_ensembles["oof_stacking_ensemble"]),
+    ):
         head_val_comparison[key] = {
             "raw_metrics": hv["raw_metrics"],
             "metrics": hv["metrics"],

@@ -100,6 +100,8 @@ def compute_calibration_reliability(
         raise ValueError(f"probabilities must be a non-empty 2D array; got {probs.shape}")
     if y_arr.ndim != 1 or y_arr.shape[0] != probs.shape[0]:
         raise ValueError("y_true and probabilities must have the same number of rows")
+    if np.any(y_arr < 0) or np.any(y_arr >= probs.shape[1]):
+        raise ValueError(f"y_true labels must lie in [0, {probs.shape[1] - 1}]")
     if not np.all(np.isfinite(probs)) or np.any(probs < 0.0):
         raise ValueError("probabilities must contain finite non-negative values")
 
@@ -206,6 +208,22 @@ def _stack_with_auxiliary(
     fit_x = np.vstack([x_train] + [aux_x for aux_x, _ in auxiliary_datasets])
     fit_y = np.concatenate([y_train] + [aux_y for _, aux_y in auxiliary_datasets])
     return fit_x, fit_y
+
+
+def _get_estimator_classes(
+    estimator: Any,
+    *,
+    error_cls: type[Exception] = ValueError,
+) -> np.ndarray:
+    if hasattr(estimator, "named_steps") and "classifier" in estimator.named_steps:
+        clf = estimator.named_steps["classifier"]
+        if hasattr(clf, "classes_"):
+            return np.asarray(clf.classes_)
+    if hasattr(estimator, "classes_"):
+        return np.asarray(estimator.classes_)
+    raise error_cls(
+        f"Loaded estimator {type(estimator).__name__} does not expose classes_"
+    )
 
 
 def _align_and_validate_probabilities(
