@@ -1,0 +1,4 @@
+head/best.pt (test_clean): acc=0.8212, macro_f1=0.7175 | excl_neu acc=0.7664, macro_f1=0.6737
+  recall={'anger': 0.7906, 'disgust': 0.3935, 'fear': 0.5077, 'happiness': 0.8864, 'neutral': 0.9921, 'sadness': 0.6604, 'surprise': 0.7279}
+finetuned/best.pt (test_clean): acc=0.8960, macro_f1=0.8298 | excl_neu acc=0.8626, macro_f1=0.8015
+  recall={'anger': 0.8691, 'disgust': 0.7097, 'fear': 0.5846, 'happiness': 0.9138, 'neutral': 1.0, 'sadness': 0.8438, 'surprise': 0.8469}
