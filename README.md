@@ -161,6 +161,18 @@ Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`t
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
+### Remote Compute (Colab CLI)
+
+For GPU-bound or compute-heavy jobs (embedding extraction, DINOv3 fine-tuning, Stage-1 head training, or large classical ML sweeps/ensembles) when running on a machine without suitable hardware, offload them to Google Colab via `colab` (`google-colab-cli`):
+
+```bash
+colab new -s fer-gpu --gpu T4
+# sync code/assets & install requirements, run workload, download outputs/
+colab stop -s fer-gpu
+```
+
+See [docs/colab.md](docs/colab.md) for authentication, asset syncing, execution patterns, and teardown steps.
+
 ---
 
 ## Known Limitations
