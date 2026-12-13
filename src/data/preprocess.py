@@ -5,7 +5,6 @@ Edit this module to experiment with normalization, resizing, or cleaning.
 
 import random
 from pathlib import Path
-import sys
 from typing import Any
 
 import cv2
@@ -14,6 +13,7 @@ from PIL import Image
 import torch
 from torchvision import transforms
 
+_HAAR_CASCADE: cv2.CascadeClassifier | None = None
 _YUNET_DETECTOR: Any = None
 _DEFAULT_YUNET_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "face_detection_yunet_2023mar.onnx"
 POPCOUNT_LUT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
@@ -29,30 +29,53 @@ def compute_dhash(img_rgb: Image.Image) -> int:
     return val
 
 
+def get_haar_cascade() -> cv2.CascadeClassifier:
+    """Return a cached OpenCV bundled Haar frontal-face cascade."""
+    global _HAAR_CASCADE
+    if _HAAR_CASCADE is None:
+        path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        _HAAR_CASCADE = cv2.CascadeClassifier(path)
+        if _HAAR_CASCADE.empty():
+            raise RuntimeError(f"Failed to load Haar cascade from {path}")
+    return _HAAR_CASCADE
+
+
 def _get_yunet_detector(model_path: Path = _DEFAULT_YUNET_PATH) -> Any:
-    """Return a cached OpenCV YuNet FaceDetectorYN."""
+    """Return a cached OpenCV YuNet FaceDetectorYN if the ONNX file exists, else None."""
     global _YUNET_DETECTOR
-    if _YUNET_DETECTOR is None:
-        if not model_path.exists():
-            raise FileNotFoundError(f"YuNet face detector ONNX model not found at {model_path}")
+    if _YUNET_DETECTOR is None and model_path.exists():
         _YUNET_DETECTOR = cv2.FaceDetectorYN.create(
             str(model_path), "", (320, 320), score_threshold=0.6, nms_threshold=0.3, top_k=5000
         )
     return _YUNET_DETECTOR
 
 
+def detect_faces_haar(img_rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Detect all faces using the bundled Haar cascade."""
+    gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
+    h, w = gray.shape
+    min_side = max(20, min(w, h) // 10)
+    boxes = get_haar_cascade().detectMultiScale(
+        gray, scaleFactor=1.1, minNeighbors=3, minSize=(min_side, min_side)
+    )
+    return [(int(x), int(y), int(bw), int(bh)) for (x, y, bw, bh) in boxes]
+
+
 def detect_faces_with_eyes(
     img_rgb: np.ndarray,
-) -> list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray]]]:
-    """Detect faces using YuNet as ((x, y, w, h), (left_eye, right_eye))."""
+) -> list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray] | None]]:
+    """Detect faces using YuNet (or Haar fallback) as ((x, y, w, h), (left_eye, right_eye) | None)."""
     detector = _get_yunet_detector()
+    if detector is None:
+        return [(b, None) for b in detect_faces_haar(img_rgb)]
+
     h, w = img_rgb.shape[:2]
     bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
     detector.setInputSize((w, h))
     _, faces = detector.detect(bgr)
     if faces is None:
         return []
-    out: list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray]]] = []
+    out: list[tuple[tuple[int, int, int, int], tuple[np.ndarray, np.ndarray] | None]] = []
     for row in faces:
         x, y, bw, bh = int(round(row[0])), int(round(row[1])), int(round(row[2])), int(round(row[3]))
         x0, y0 = max(0, x), max(0, y)
@@ -64,7 +87,7 @@ def detect_faces_with_eyes(
 
 
 def detect_faces(img_rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
-    """Detect all faces using YuNet as (x, y, w, h) boxes."""
+    """Detect all faces using YuNet (with automatic Haar fallback) as (x, y, w, h) boxes."""
     return [b for b, _ in detect_faces_with_eyes(img_rgb)]
 
 
@@ -108,8 +131,20 @@ def harmonize(pil_img: Image.Image, crop_fraction: float = 0.7593) -> Image.Imag
     return Image.fromarray(arr)
 
 
-def degrade_hires(pil_img: Image.Image, degrade_all: bool = False) -> Image.Image:
-    """Apply random downscale, JPEG compression, mild blur, and 30% grayscale."""
+def degrade_hires(
+    pil_img: Image.Image,
+    degrade_all: bool = False,
+    downscale_prob: float = 1.0,
+    min_scale: int = 48,
+    jpeg_prob: float = 1.0,
+    jpeg_quality: tuple[int, int] = (20, 70),
+    blur_prob: float = 1.0,
+    blur_kernels: tuple[int, ...] = (3, 5),
+    grayscale_prob: float = 0.30,
+    noise_prob: float = 0.0,
+    noise_std_range: tuple[float, float] = (3.0, 8.0),
+) -> Image.Image:
+    """Apply probabilistic downscale, JPEG compression, mild blur, grain, and grayscale."""
     if pil_img.mode != "RGB":
         pil_img = pil_img.convert("RGB")
     if not degrade_all and max(pil_img.size) <= 100:
@@ -117,22 +152,30 @@ def degrade_hires(pil_img: Image.Image, degrade_all: bool = False) -> Image.Imag
 
     arr = np.asarray(pil_img)
     h, w = arr.shape[:2]
-    s = random.randint(48, 100)
-    small = cv2.resize(arr, (s, s), interpolation=cv2.INTER_AREA)
-    arr = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+    if random.random() < downscale_prob:
+        s = random.randint(min_scale, 100)
+        small = cv2.resize(arr, (s, s), interpolation=cv2.INTER_AREA)
+        arr = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
 
-    quality = random.randint(20, 70)
-    bgr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
-    ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
-    if ok:
-        dec = cv2.imdecode(buf, cv2.IMREAD_COLOR)
-        if dec is not None:
-            arr = cv2.cvtColor(dec, cv2.COLOR_BGR2RGB)
+    if random.random() < jpeg_prob:
+        quality = random.randint(jpeg_quality[0], jpeg_quality[1])
+        bgr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
+        ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+        if ok:
+            dec = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+            if dec is not None:
+                arr = cv2.cvtColor(dec, cv2.COLOR_BGR2RGB)
 
-    k = random.choice((3, 5))
-    arr = cv2.GaussianBlur(arr, (k, k), 0)
+    if random.random() < blur_prob:
+        k = random.choice(blur_kernels)
+        arr = cv2.GaussianBlur(arr, (k, k), 0)
 
-    if random.random() < 0.30:
+    if random.random() < noise_prob:
+        sigma = random.uniform(noise_std_range[0], noise_std_range[1])
+        grain = np.random.normal(0.0, sigma, arr.shape).astype(np.float32)
+        arr = np.clip(arr.astype(np.float32) + grain, 0.0, 255.0).astype(np.uint8)
+
+    if random.random() < grayscale_prob:
         gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
         arr = cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB)
 
@@ -140,7 +183,7 @@ def degrade_hires(pil_img: Image.Image, degrade_all: bool = False) -> Image.Imag
 
 
 def _tightface_harmonize(pil_img: Image.Image, crop_fraction: float, crop_margin: float = 0.15) -> Image.Image:
-    """Detect face with YuNet, crop with margin (fallback: center crop), then harmonize."""
+    """Detect face with Haar, crop with margin (fallback: center crop), then harmonize."""
     if pil_img.mode != "RGB":
         pil_img = pil_img.convert("RGB")
     box = detect_largest_face(np.asarray(pil_img))
@@ -166,6 +209,8 @@ def build_transform(config: dict[str, Any]) -> transforms.Compose:
         steps.append(transforms.Lambda(lambda img: harmonize(degrade_hires(img, degrade_all=True), crop_fraction=crop_fraction)))
     elif mode == "tightface":
         steps.append(transforms.Lambda(lambda img: _tightface_harmonize(img, crop_fraction=crop_fraction, crop_margin=crop_margin)))
+    elif mode == "aligned":
+        steps.append(transforms.Lambda(lambda img: detect_and_align_face(img, crop_margin=crop_margin, crop_fraction=crop_fraction)))
     elif mode != "raw":
         raise ValueError(f"Unknown preprocess_mode: {mode!r}")
 
@@ -174,6 +219,83 @@ def build_transform(config: dict[str, Any]) -> transforms.Compose:
         transforms.ToTensor(),
         transforms.Normalize(mean=mean, std=std),
     ])
+    return transforms.Compose(steps)
+
+
+def build_train_transform(
+    config: dict[str, Any],
+    aug_preset: str = "full",
+    align_faces: bool = False,
+) -> transforms.Compose:
+    """Build train-time augmentation transform without destructive blur.
+
+    Presets:
+      - 'baseline': harmonize + flip + rotation(10) + mild ColorJitter.
+      - 'geom_photo': flip + RandomAffine + ColorJitter + Autocontrast + Sharpness.
+      - 'domain': geom_photo + mild probabilistic downscale/JPEG/3x3 blur/grayscale.
+      - 'full': domain + small-area post-normalization RandomErasing.
+    """
+    valid_presets = {"baseline", "geom_photo", "domain", "full"}
+    if aug_preset not in valid_presets:
+        raise ValueError(f"Unknown aug_preset: {aug_preset!r} (expected one of {sorted(valid_presets)})")
+
+    crop_fraction = float(config.get("harmonize_crop_fraction", 0.7593))
+    crop_margin = float(config.get("crop_margin", 0.10))
+    size = int(config["image_size"])
+    mean = tuple(float(v) for v in config["mean"])
+    std = tuple(float(v) for v in config["std"])
+
+    steps: list[Any] = []
+    if align_faces:
+        steps.append(transforms.Lambda(lambda img: detect_and_align_face(img, crop_margin=crop_margin, crop_fraction=crop_fraction)))
+    else:
+        steps.append(transforms.Lambda(lambda img: harmonize(img, crop_fraction=crop_fraction)))
+
+    if aug_preset == "baseline":
+        steps.extend([
+            transforms.RandomHorizontalFlip(p=0.5),
+            transforms.RandomRotation(degrees=10),
+            transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
+        ])
+    else:
+        if aug_preset in {"domain", "full"}:
+            steps.append(
+                transforms.Lambda(
+                    lambda img: degrade_hires(
+                        img,
+                        degrade_all=True,
+                        downscale_prob=0.35,
+                        min_scale=64,
+                        jpeg_prob=0.35,
+                        jpeg_quality=(40, 85),
+                        blur_prob=0.15,
+                        blur_kernels=(3,),
+                        grayscale_prob=0.20,
+                        noise_prob=0.25,
+                        noise_std_range=(3.0, 8.0),
+                    )
+                )
+            )
+        steps.extend([
+            transforms.RandomHorizontalFlip(p=0.5),
+            transforms.RandomAffine(
+                degrees=10,
+                translate=(0.06, 0.06),
+                scale=(0.90, 1.10),
+                interpolation=transforms.InterpolationMode.BILINEAR,
+            ),
+            transforms.ColorJitter(brightness=0.25, contrast=0.25, saturation=0.2, hue=0.02),
+            transforms.RandomAutocontrast(p=0.2),
+            transforms.RandomAdjustSharpness(sharpness_factor=1.5, p=0.2),
+        ])
+
+    steps.extend([
+        transforms.Resize((size, size), interpolation=transforms.InterpolationMode.BICUBIC),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=mean, std=std),
+    ])
+    if aug_preset == "full":
+        steps.append(transforms.RandomErasing(p=0.15, scale=(0.02, 0.08), ratio=(0.5, 2.0), value=0))
     return transforms.Compose(steps)
 
 
@@ -210,6 +332,37 @@ def align_face_eyes(
     return Image.fromarray(warped)
 
 
+def prepare_face_crop(
+    pil_img: Image.Image,
+    box: tuple[int, int, int, int] | None,
+    crop_margin: float = 0.10,
+    crop_fraction: float = 0.7593,
+    eyes: tuple[np.ndarray, np.ndarray] | None = None,
+) -> Image.Image:
+    """Align via 2 eye landmarks (if present) or crop box/center-crop fallback into a 100x100 RGB image."""
+    if eyes is not None:
+        return align_face_eyes(pil_img, eyes[0], eyes[1])
+    if box is None:
+        return harmonize(pil_img, crop_fraction=crop_fraction)
+    return harmonize(crop_with_margin(pil_img, box, margin=crop_margin), crop_fraction=1.0)
+
+
+def detect_and_align_face(
+    pil_img: Image.Image,
+    crop_margin: float = 0.10,
+    crop_fraction: float = 0.7593,
+) -> Image.Image:
+    """Detect largest face with eyes and return aligned/harmonized 100x100 RGB crop."""
+    if pil_img.mode != "RGB":
+        pil_img = pil_img.convert("RGB")
+    detections = detect_faces_with_eyes(np.asarray(pil_img))
+    if not detections:
+        box, eyes = None, None
+    else:
+        box, eyes = max(detections, key=lambda d: d[0][2] * d[0][3])
+    return prepare_face_crop(pil_img, box, crop_margin=crop_margin, crop_fraction=crop_fraction, eyes=eyes)
+
+
 def crop_to_tensor(
     pil_img: Image.Image,
     box: tuple[int, int, int, int] | None,
@@ -219,31 +372,9 @@ def crop_to_tensor(
     eyes: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> torch.Tensor:
     """Align via 2 eye landmarks (if present) or crop box/center-crop fallback, then apply post_transform."""
-    if eyes is not None:
-        return post_transform(align_face_eyes(pil_img, eyes[0], eyes[1]))
-    if box is None:
-        return post_transform(harmonize(pil_img, crop_fraction=crop_fraction))
-    return post_transform(harmonize(crop_with_margin(pil_img, box, margin=crop_margin), crop_fraction=1.0))
-
-
-def open_webcam(index: int = 0) -> cv2.VideoCapture:
-    """Open webcam with the OS-preferred backend (DSHOW on Windows, AVFoundation on macOS)."""
-    if sys.platform == "win32":
-        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-    elif sys.platform == "darwin":
-        cap = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
-    else:
-        cap = cv2.VideoCapture(index)
-    if not cap.isOpened():
-        cap = cv2.VideoCapture(index)
-    if not cap.isOpened():
-        hint = (
-            " Grant camera permission to your terminal/IDE in System Settings -> Privacy & Security -> Camera."
-            if sys.platform == "darwin"
-            else ""
-        )
-        raise RuntimeError(f"Could not open webcam (index {index}).{hint}")
-    return cap
+    return post_transform(
+        prepare_face_crop(pil_img, box, crop_margin=crop_margin, crop_fraction=crop_fraction, eyes=eyes)
+    )
 
 
 def preprocess_pil(image: Image.Image, transform: transforms.Compose) -> torch.Tensor:

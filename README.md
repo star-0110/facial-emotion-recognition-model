@@ -75,7 +75,6 @@ Input Image / Webcam Frame
 
 ## Setup (Python 3.12)
 
-<<<<<<< HEAD
 **macOS / Linux:**
 ```bash
 python3 -m venv .venv
@@ -86,7 +85,6 @@ pip install -r requirements.txt
 
 **Windows (PowerShell):**
 =======
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
@@ -107,7 +105,6 @@ Required local assets (gitignored):
 Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`train=47,169`), validated on curated `RAF-DB val + FER 2013 val` (`N=6,764`), with `logit_bias` (`disgust: 0.25`, `fear: 0.25`, `happiness: 0.5`, others `0.0`):
 
 ## Final Benchmark Results
-<<<<<<< HEAD
 
 ### Multi-Person Unseen Test Splits (`outputs/finetuned/best.pt`, `val_f1=0.7689`)
 
@@ -139,7 +136,6 @@ Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`t
 | **AffectNet `test`** (`N=2423`) | Raw (`bias=0`) | **`0.7619`** | **`0.7540`** | `0.6789` | `0.7138` | `0.7410` | `0.7000` |
 | **AffectNet `test`** (`N=2423`) | Tuned `logit_bias` | `0.7610` | `0.7532` | **`0.6684`** | **`0.7264`** | **`0.7302`** | `0.6960` |
 
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
 ## Usage
 
 ```powershell
@@ -182,4 +178,3 @@ See [docs/colab.md](docs/colab.md) for authentication, asset syncing, execution 
 - **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows/macOS multiprocessing spawn issues.
 =======
 - **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows multiprocessing spawn issues.
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
