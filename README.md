@@ -12,11 +12,7 @@ Input Image / Webcam Frame
         ├─ Eyes detected ─► align_face_eyes() (level eyes, dx=38.8, y=36.4 in 100x100)
         └─ Fallback      ─► crop_with_margin() + harmonize()
               └─► build_raw_post_transform() (224x224 bicubic + ImageNet norm)
-<<<<<<< HEAD
                     └─► DINOv3 ConvNeXt-Base (1024-dim, stages.2/3 + norm fine-tuned)
-=======
-                    └─► DINOv3 ConvNeXt-Base (1024-dim, extracted embeddings + norm fine-tuned)
->>>>>>> 52aa00322ab76ac81ef379a6deac992e13a9fd1a
                           └─► MLP Head (LayerNorm -> Linear -> GELU -> Dropout -> Linear)
                                 └─► + logit_bias (configs/config.yaml) ─► Softmax
 ```
@@ -84,7 +80,6 @@ pip install -r requirements.txt
 > On macOS, grant Camera permission to your terminal/IDE in **System Settings → Privacy & Security → Camera** before running the webcam app. Apple Silicon Macs automatically use **MPS** (`device: "auto"` in `configs/config.yaml`).
 
 **Windows (PowerShell):**
-=======
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
@@ -121,20 +116,8 @@ Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`t
 - Overall: **`0.5000 (27/54)`** (`margin=0.10`, `logit_bias=[0.0, 0.25, 0.25, 0.5, 0.0, 0.0, 0.0]`)
 - Per-class recall: `anger: 0.2857 (2/7)`, `disgust: 1.0 (9/9)`, `fear: 0.0 (0/10)`, `happiness: 0.75 (6/8)`, `neutral: 0.8 (4/5)`, `sadness: 0.1111 (1/9)`, `surprise: 0.8333 (5/6)`
 - Note: Unlike the static curated benchmarks (`88.1%` anger, `63.1%–72.6%` fear, `59.7%–87.5%` sadness), on live unaligned YuNet crops subtle `sadness` (`8/9`) and `fear` (`4/10`) still tilt toward `disgust` (`+0.25` bias).
+
 ---
-
-=======
-
-### Multi-Person Unseen Test Splits (`outputs/finetuned/best.pt`, `val_f1=0.7689`)
-
-| Test Split | Setting | Acc | Macro-F1 | Anger Recall | Fear Recall | Sadness Recall | Neutral Recall |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **RAF-DB `test_clean`** (`N=3625`) | Raw (`bias=0`) | `0.9112` | `0.8457` | `0.8887` | `0.6000` | `0.8771` | `0.9989` |
-| **RAF-DB `test_clean`** (`N=3625`) | Tuned `logit_bias` | **`0.9117`** | **`0.8476`** | **`0.8809`** | **`0.6308`** | **`0.8750`** | `0.9989` |
-| **FER 2013 `test`** (`N=7178`) | Raw (`bias=0`) | `0.7112` | `0.6798` | `0.6190` | `0.5068` | `0.6135` | `0.7421` |
-| **FER 2013 `test`** (`N=7178`) | Tuned `logit_bias` | **`0.7112`** | **`0.6823`** | **`0.6002`** | **`0.5518`** | **`0.5974`** | `0.7234` |
-| **AffectNet `test`** (`N=2423`) | Raw (`bias=0`) | **`0.7619`** | **`0.7540`** | `0.6789` | `0.7138` | `0.7410` | `0.7000` |
-| **AffectNet `test`** (`N=2423`) | Tuned `logit_bias` | `0.7610` | `0.7532` | **`0.6684`** | **`0.7264`** | **`0.7302`** | `0.6960` |
 
 ## Usage
 
@@ -174,7 +157,4 @@ See [docs/colab.md](docs/colab.md) for authentication, asset syncing, execution 
 ## Known Limitations
 - **Subtle webcam expressions (`fear` / `sadness`):** Even with `63%–73%` `fear` and `60%–88%` `sadness` recall on curated multi-person test splits, subtle unposed webcam expressions still tilt toward `disgust` or `neutral` (`fear=0/10`, `sadness=1/9` on the 54-image webcam holdout).
 - **RAF-DB `neutral` source gap:** RAF-DB `neutral` samples are hi-res (`≥268px`) portraits while the other 6 classes are `100×100` crops; `harmonize()` + `FER 2013` + `AffectNet` reduce this bias.
-<<<<<<< HEAD
 - **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows/macOS multiprocessing spawn issues.
-=======
-- **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows multiprocessing spawn issues.

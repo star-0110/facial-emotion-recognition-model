@@ -5,6 +5,7 @@ Edit this module to experiment with normalization, resizing, or cleaning.
 
 import random
 from pathlib import Path
+import sys
 from typing import Any
 
 import cv2
@@ -13,7 +14,7 @@ from PIL import Image
 import torch
 from torchvision import transforms
 
-_HAAR_CASCADE: cv2.CascadeClassifier | None = None
+_HAAR_CASCADE: Any = None
 _YUNET_DETECTOR: Any = None
 _DEFAULT_YUNET_PATH = Path(__file__).resolve().parent.parent.parent / "models" / "face_detection_yunet_2023mar.onnx"
 POPCOUNT_LUT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
@@ -29,12 +30,18 @@ def compute_dhash(img_rgb: Image.Image) -> int:
     return val
 
 
-def get_haar_cascade() -> cv2.CascadeClassifier:
+def get_haar_cascade() -> Any:
     """Return a cached OpenCV bundled Haar frontal-face cascade."""
     global _HAAR_CASCADE
     if _HAAR_CASCADE is None:
+        cascade_cls = getattr(cv2, "CascadeClassifier", None)
+        if cascade_cls is None:
+            raise RuntimeError(
+                "cv2.CascadeClassifier is unavailable in this OpenCV build; "
+                "use opencv-python<5 or provide the YuNet ONNX model."
+            )
         path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        _HAAR_CASCADE = cv2.CascadeClassifier(path)
+        _HAAR_CASCADE = cascade_cls(path)
         if _HAAR_CASCADE.empty():
             raise RuntimeError(f"Failed to load Haar cascade from {path}")
     return _HAAR_CASCADE
@@ -375,6 +382,26 @@ def crop_to_tensor(
     return post_transform(
         prepare_face_crop(pil_img, box, crop_margin=crop_margin, crop_fraction=crop_fraction, eyes=eyes)
     )
+
+
+def open_webcam(index: int = 0) -> cv2.VideoCapture:
+    """Open webcam with the OS-preferred backend (DSHOW on Windows, AVFoundation on macOS)."""
+    if sys.platform == "win32":
+        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+    elif sys.platform == "darwin":
+        cap = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
+    else:
+        cap = cv2.VideoCapture(index)
+    if not cap.isOpened():
+        cap = cv2.VideoCapture(index)
+    if not cap.isOpened():
+        hint = (
+            " Grant camera permission to your terminal/IDE in System Settings -> Privacy & Security -> Camera."
+            if sys.platform == "darwin"
+            else ""
+        )
+        raise RuntimeError(f"Could not open webcam (index {index}).{hint}")
+    return cap
 
 
 def preprocess_pil(image: Image.Image, transform: transforms.Compose) -> torch.Tensor:
