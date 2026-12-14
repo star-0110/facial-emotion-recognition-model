@@ -1,37 +1,29 @@
 """Leakage-free classical ML tooling for RAF-DB embeddings."""
 
-from .artifacts import (
-    SCHEMA_VERSION,
-    ArtifactBundle,
-    ArtifactCompatibilityError,
-    default_label_map,
-    load_artifact,
-    save_artifact,
-)
-from .ensembles import (
-    BaseModelSpec,
-    OOFStackingEnsemble,
-    SoftVotingEnsemble,
-    default_diverse_base_specs,
-    evaluate_ensemble_head_validation,
-    fit_predict_oof,
-    optimize_soft_voting_weights,
-    run_ensemble_cv,
-)
+from importlib import import_module
+from typing import Any
 
-__all__ = [
-    "ArtifactBundle",
-    "ArtifactCompatibilityError",
-    "BaseModelSpec",
-    "OOFStackingEnsemble",
-    "SCHEMA_VERSION",
-    "SoftVotingEnsemble",
-    "default_diverse_base_specs",
-    "default_label_map",
-    "evaluate_ensemble_head_validation",
-    "fit_predict_oof",
-    "load_artifact",
-    "optimize_soft_voting_weights",
-    "run_ensemble_cv",
-    "save_artifact",
-]
+_EXPORTS = {
+    "ArtifactBundle": ".artifacts",
+    "ArtifactCompatibilityError": ".artifacts",
+    "SCHEMA_VERSION": ".artifacts",
+    "default_label_map": ".artifacts",
+    "load_artifact": ".artifacts",
+    "save_artifact": ".artifacts",
+    "BaseModelSpec": ".ensembles",
+    "OOFStackingEnsemble": ".ensembles",
+    "SoftVotingEnsemble": ".ensembles",
+    "default_diverse_base_specs": ".ensembles",
+    "evaluate_ensemble_head_validation": ".ensembles",
+    "fit_predict_oof": ".ensembles",
+    "optimize_soft_voting_weights": ".ensembles",
+    "run_ensemble_cv": ".ensembles",
+}
+
+__all__ = sorted(_EXPORTS)
+
+
+def __getattr__(name: str) -> Any:
+    if name in _EXPORTS:
+        return getattr(import_module(_EXPORTS[name], __name__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

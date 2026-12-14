@@ -31,3 +31,6 @@ PLAN.md
 plan.md
 *MEGA_PROMPT*.md
 outputs/phase0_report.md
+
+# Aligned face cache
+outputs/aligned_cache/

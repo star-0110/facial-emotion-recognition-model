@@ -272,9 +272,9 @@ def main(argv: list[str] | None = None) -> int:
         if oof_output_path.suffix != ".npz":
             oof_output_path = oof_output_path.with_name(f"{oof_output_path.name}.npz")
         try:
-            oof_rel = str(oof_output_path.resolve().relative_to(project_root))
+            oof_rel = oof_output_path.resolve().relative_to(project_root).as_posix()
         except ValueError:
-            oof_rel = str(oof_output_path)
+            oof_rel = oof_output_path.as_posix()
 
     runs: list[dict[str, Any]] = []
     oof_arrays: dict[str, np.ndarray] = {}

@@ -19,6 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.live_fer import FaceTrack, LatestFrameReader, update_tracks
 from src.data.preprocess import (
     build_raw_post_transform,
     crop_to_tensor,
@@ -35,103 +36,6 @@ from src.ml.inference import (
     resolve_ml_weight,
 )
 from src.model_loader import get_logit_bias_vector
-
-
-@dataclass
-class FaceTrack:
-    """Tracked face state for temporal EMA probability smoothing."""
-
-    box: tuple[int, int, int, int]
-    ema_probs: np.ndarray
-    missed: int = 0
-
-
-def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
-    """Compute IoU for two (x, y, w, h) boxes."""
-    ax1, ay1, aw, ah = a
-    bx1, by1, bw, bh = b
-    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
-    ix2, iy2 = min(ax1 + aw, bx1 + bw), min(ay1 + ah, by1 + bh)
-    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
-    union = aw * ah + bw * bh - inter
-    return inter / union if union > 0 else 0.0
-
-
-def update_tracks(
-    tracks: list[FaceTrack],
-    boxes: list[tuple[int, int, int, int]],
-    probs: np.ndarray,
-    alpha: float = 0.4,
-    iou_thresh: float = 0.3,
-    max_missed: int = 10,
-) -> list[FaceTrack]:
-    """Match detections to tracks by greedy IoU and update per-track EMA probabilities."""
-    used_tracks: set[int] = set()
-    matched_tracks: list[FaceTrack] = []
-
-    for box, p in zip(boxes, probs):
-        best_i, best_score = -1, iou_thresh
-        for i, tr in enumerate(tracks):
-            if i in used_tracks:
-                continue
-            score = _iou(box, tr.box)
-            if score >= best_score:
-                best_score = score
-                best_i = i
-        if best_i >= 0:
-            used_tracks.add(best_i)
-            tr = tracks[best_i]
-            tr.box = box
-            tr.ema_probs = alpha * p + (1.0 - alpha) * tr.ema_probs
-            tr.missed = 0
-            matched_tracks.append(tr)
-        else:
-            matched_tracks.append(FaceTrack(box=box, ema_probs=p.copy(), missed=0))
-
-    for i, tr in enumerate(tracks):
-        if i not in used_tracks:
-            tr.missed += 1
-            if tr.missed <= max_missed:
-                matched_tracks.append(tr)
-    return matched_tracks
-
-
-class LatestFrameReader:
-    """Daemon thread that keeps only the latest webcam frame to prevent buffer lag."""
-
-    def __init__(self, cap: cv2.VideoCapture) -> None:
-        self.cap = cap
-        self._lock = threading.Lock()
-        self._frame: np.ndarray | None = None
-        self._ok = True
-        self._stop = False
-        self._thread = threading.Thread(target=self._loop, daemon=True)
-        self._thread.start()
-
-    def _loop(self) -> None:
-        fails = 0
-        while not self._stop:
-            ok, frame = self.cap.read()
-            if ok:
-                fails = 0
-                with self._lock:
-                    self._ok = True
-                    self._frame = frame
-            else:
-                fails += 1
-                if fails >= 15:
-                    with self._lock:
-                        self._ok = False
-                    break
-                time.sleep(0.02)
-
-    def read(self) -> tuple[bool, np.ndarray | None]:
-        with self._lock:
-            return self._ok, None if self._frame is None else self._frame.copy()
-
-    def stop(self) -> None:
-        self._stop = True
-        self._thread.join(timeout=1.0)
 
 
 def format_mode_label(

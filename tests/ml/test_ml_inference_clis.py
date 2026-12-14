@@ -89,6 +89,7 @@ def _build_temp_artifact(
 
 def _write_test_config(root: Path) -> Path:
     cfg = yaml.safe_load((PROJECT_ROOT / "configs" / "config.yaml").read_text(encoding="utf-8"))
+    cfg["preprocess_mode"] = "harmonized"
     cfg["outputs_dir"] = str(root / "outputs")
     out_dir = root / "outputs"
     out_dir.mkdir(parents=True, exist_ok=True)

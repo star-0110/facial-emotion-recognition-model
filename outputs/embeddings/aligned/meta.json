@@ -1,0 +1,22 @@
+{
+  "backbone": "dinov3_convnext_base",
+  "weights_file": "dinov3_convnext_base_pretrain_lvd1689m-801f2ba9.pth",
+  "preprocess_mode": "aligned",
+  "harmonize_crop_fraction": 0.7593,
+  "image_size": 224,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "pooling": "x_norm_clstoken",
+  "embed_dim": 1024,
+  "finetuned": true,
+  "date_utc": "2026-12-14T15:32:30.084056+00:00",
+  "config_hash": "29cd45c2cc8f"
+}

@@ -175,7 +175,8 @@ Tasks
 | 2 sweeps | | | | | | | |
 | 3 retrain | | | | | | | |
 | 4 calibration | | | | | | | |
-| 5 YuNet | | | | | | | |
+| 5 YuNet | 0.5000 (27/54) | 0.0 (0/10) | 0.8333 (5/6) | 0.8000 (4/5) | 0.8476 | 0.7112 | margin 0.10, logit_bias |
+| 6 Focal + aligned + ML | *(not re-run)* | 0.6462 (DL) / 0.7385 (ML) | 0.8095 (DL) / 0.8061 (ML) | 0.9932 (DL) / 0.9966 (ML) | 0.8143 (DL) / 0.8197 (ML) | — | aligned, gamma=2.0, neu_cap=1000 |
 
 ## Rules to keep the numbers honest
 

@@ -58,9 +58,9 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
-        oof_rel = str(oof_output_path.resolve().relative_to(project_root))
+        oof_rel = oof_output_path.resolve().relative_to(project_root).as_posix()
     except ValueError:
-        oof_rel = str(oof_output_path)
+        oof_rel = oof_output_path.as_posix()
 
     results: dict[str, object] = {
         "metadata": {

@@ -1,16 +1,18 @@
 import argparse
+from functools import partial
 import json
 from pathlib import Path
 import sys
 from typing import Any
 
 import numpy as np
+from PIL import Image
 from sklearn.metrics import accuracy_score, f1_score, recall_score
 from sklearn.model_selection import StratifiedShuffleSplit
 import torch
 from torch import nn
 import torch.nn.functional as F
-from torch.utils.data import ConcatDataset, DataLoader, Subset
+from torch.utils.data import ConcatDataset, DataLoader, Dataset, Subset
 from torchvision import transforms
 from tqdm import tqdm
 import yaml
@@ -20,8 +22,80 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.data.dataset import AffectNetYoloDataset, Fer2013FolderDataset, RafDbArrowDataset
-from src.data.preprocess import build_train_transform, build_transform
-from src.model_loader import load_backbone, load_head
+from src.data.preprocess import build_train_transform, build_transform, detect_and_align_face
+from src.model_loader import load_backbone, load_head, resolve_device
+
+
+class CachedImageDataset(Dataset):
+    """Lightweight picklable dataset reading pre-aligned 100x100 RGB PNG crops from disk."""
+
+    def __init__(self, paths: list[Path], labels: list[int], transform: Any) -> None:
+        self.paths = paths
+        self.labels = labels
+        self.transform = transform
+
+    def __len__(self) -> int:
+        return len(self.paths)
+
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
+        with Image.open(self.paths[idx]) as img:
+            return self.transform(img.convert("RGB")), self.labels[idx]
+
+
+def _maybe_cache_aligned(
+    ds: Any,
+    indices: list[int],
+    cache_dir: Path,
+    crop_margin: float,
+    crop_fraction: float,
+    post_transform: Any,
+) -> CachedImageDataset:
+    """Cache YuNet 2-eye aligned 100x100 crops once to disk so epochs skip CPU face detection."""
+    manifest_path = cache_dir / "manifest.json"
+    if manifest_path.is_file():
+        records = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if len(records) == len(indices):
+            return CachedImageDataset(
+                [cache_dir / r["file"] for r in records],
+                [int(r["label"]) for r in records],
+                post_transform,
+            )
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    orig_tf = ds.transform
+    ds.transform = partial(detect_and_align_face, crop_margin=crop_margin, crop_fraction=crop_fraction)
+    records = []
+    try:
+        for idx in tqdm(indices, desc=f"Caching {cache_dir.name}"):
+            crop_img, lbl = ds[int(idx)]
+            fname = f"{int(idx):06d}.png"
+            crop_img.save(cache_dir / fname, format="PNG")
+            records.append({"file": fname, "label": int(lbl)})
+    finally:
+        ds.transform = orig_tf
+    manifest_path.write_text(json.dumps(records), encoding="utf-8")
+    return CachedImageDataset(
+        [cache_dir / r["file"] for r in records],
+        [int(r["label"]) for r in records],
+        post_transform,
+    )
+
+
+class WeightedFocalLoss(nn.Module):
+    """Class-weighted Focal Loss with optional label smoothing."""
+
+    def __init__(self, weight: torch.Tensor, gamma: float = 2.0, label_smoothing: float = 0.05) -> None:
+        super().__init__()
+        self.weight = weight
+        self.gamma = gamma
+        self.label_smoothing = label_smoothing
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        ce = F.cross_entropy(
+            logits, targets, weight=self.weight, reduction="none", label_smoothing=self.label_smoothing
+        )
+        pt = torch.softmax(logits, dim=1).gather(1, targets.unsqueeze(1)).squeeze(1).clamp(min=1e-6, max=1.0)
+        return ((1.0 - pt) ** self.gamma * ce).mean()
 
 
 def evaluate(
@@ -64,11 +138,14 @@ def main() -> None:
         help="Train augmentation preset (see src.data.preprocess.build_train_transform).",
     )
     parser.add_argument("--label-smoothing", type=float, default=0.05)
+    parser.add_argument("--focal-gamma", type=float, default=2.0, help="Focal loss gamma (0.0 = plain CrossEntropy).")
+    parser.add_argument("--neutral-cap", type=int, default=0, help="Max neutral training samples (0 = no cap).")
     parser.add_argument(
         "--align-faces",
         action="store_true",
-        help="Align faces with YuNet 2-eye similarity warp (fallback to harmonize) on train/val/test.",
+        help="Align faces with YuNet 2-eye similarity warp (cached once to disk) on train/val/test.",
     )
+    parser.add_argument("--num-workers", type=int, default=None, help="DataLoader workers (default: 2 on CUDA, 0 otherwise).")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
@@ -77,10 +154,18 @@ def main() -> None:
     torch.manual_seed(seed)
     np.random.seed(seed)
 
-    train_tf = build_train_transform(cfg, aug_preset=args.aug_preset, align_faces=args.align_faces)
+    device_preview = resolve_device(cfg.get("device", "auto"))
+    num_workers = args.num_workers if args.num_workers is not None else (2 if device_preview.type == "cuda" else 0)
+    if device_preview.type == "cuda":
+        torch.backends.cudnn.benchmark = True
+
+    crop_margin = float(cfg.get("crop_margin", 0.10))
+    crop_fraction = float(cfg.get("harmonize_crop_fraction", 0.7593))
+    # When --align-faces is enabled, crops are pre-cached as 100x100 aligned PNGs so transforms skip YuNet per epoch.
+    train_tf = build_train_transform(cfg, aug_preset=args.aug_preset, align_faces=False)
     eval_cfg = dict(cfg)
     if args.align_faces:
-        eval_cfg["preprocess_mode"] = "aligned"
+        eval_cfg["preprocess_mode"] = "raw"
     eval_tf = build_transform(eval_cfg)
 
     out_dir = PROJECT_ROOT / cfg["outputs_dir"]
@@ -97,9 +182,17 @@ def main() -> None:
     te_clean_idx = json.loads((out_dir / "test_clean_indices.json").read_text(encoding="utf-8"))
 
     ds_dir = PROJECT_ROOT / cfg["dataset_path"]
-    train_ds: Any = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=train_tf), tr_idx)
-    val_ds: Any = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=eval_tf), va_idx)
-    test_clean_ds = Subset(RafDbArrowDataset(ds_dir, "test", label_map_path, transform=eval_tf), te_clean_idx)
+    cache_root = out_dir / "aligned_cache"
+    if args.align_faces:
+        raf_tr_raw = RafDbArrowDataset(ds_dir, "train", label_map_path, transform=train_tf)
+        raf_te_raw = RafDbArrowDataset(ds_dir, "test", label_map_path, transform=eval_tf)
+        train_ds: Any = _maybe_cache_aligned(raf_tr_raw, tr_idx, cache_root / "raf_train", crop_margin, crop_fraction, train_tf)
+        val_ds: Any = _maybe_cache_aligned(raf_tr_raw, va_idx, cache_root / "raf_val", crop_margin, crop_fraction, eval_tf)
+        test_clean_ds: Any = _maybe_cache_aligned(raf_te_raw, te_clean_idx, cache_root / "raf_test_clean", crop_margin, crop_fraction, eval_tf)
+    else:
+        train_ds = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=train_tf), tr_idx)
+        val_ds = Subset(RafDbArrowDataset(ds_dir, "train", label_map_path, transform=eval_tf), va_idx)
+        test_clean_ds = Subset(RafDbArrowDataset(ds_dir, "test", label_map_path, transform=eval_tf), te_clean_idx)
 
     y_tr_all = np.load(out_dir / "embeddings/harmonized/train_labels.npy")
     y_tr_sub = y_tr_all[np.array(tr_idx, dtype=np.int64)]
@@ -113,8 +206,14 @@ def main() -> None:
         fer_labels = np.array([lbl for _, lbl in fer_tr_full.samples], dtype=np.int64)
         fer_tr_idx, fer_va_idx = next(StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed).split(fer_labels, fer_labels))
         fer_tr_clean = [int(i) for i in fer_tr_idx if int(i) not in dup_set]
-        train_ds = ConcatDataset([train_ds, Subset(fer_tr_full, fer_tr_clean)])
-        val_ds = ConcatDataset([val_ds, Subset(fer_va_full, fer_va_idx.tolist())])
+        if args.align_faces:
+            fer_tr_ds: Any = _maybe_cache_aligned(fer_tr_full, fer_tr_clean, cache_root / "fer_train", crop_margin, crop_fraction, train_tf)
+            fer_va_ds: Any = _maybe_cache_aligned(fer_va_full, fer_va_idx.tolist(), cache_root / "fer_val", crop_margin, crop_fraction, eval_tf)
+        else:
+            fer_tr_ds = Subset(fer_tr_full, fer_tr_clean)
+            fer_va_ds = Subset(fer_va_full, fer_va_idx.tolist())
+        train_ds = ConcatDataset([train_ds, fer_tr_ds])
+        val_ds = ConcatDataset([val_ds, fer_va_ds])
         y_tr_sub = np.concatenate([y_tr_sub, fer_labels[np.array(fer_tr_clean, dtype=np.int64)]], axis=0)
 
     if args.include_affectnet:
@@ -124,15 +223,35 @@ def main() -> None:
         aff_dup = set(json.loads((out_dir / "affectnet_dup_indices.json").read_text(encoding="utf-8")))
         aff_keep = [i for i in range(len(aff_tr_full)) if i not in aff_dup]
         aff_labels = np.array([lbl for _, lbl, _ in aff_tr_full.samples], dtype=np.int64)
-        train_ds = ConcatDataset([train_ds, Subset(aff_tr_full, aff_keep)])
+        if args.align_faces:
+            aff_ds: Any = _maybe_cache_aligned(aff_tr_full, aff_keep, cache_root / "affectnet_train", crop_margin, crop_fraction, train_tf)
+        else:
+            aff_ds = Subset(aff_tr_full, aff_keep)
+        train_ds = ConcatDataset([train_ds, aff_ds])
         y_tr_sub = np.concatenate([y_tr_sub, aff_labels[np.array(aff_keep, dtype=np.int64)]], axis=0)
+
+    if args.neutral_cap > 0:
+        neu_idx = np.where(y_tr_sub == neutral_id)[0]
+        if len(neu_idx) > args.neutral_cap:
+            rng = np.random.default_rng(seed)
+            kept_neu = rng.choice(neu_idx, size=args.neutral_cap, replace=False)
+            non_neu = np.where(y_tr_sub != neutral_id)[0]
+            keep_idx = np.sort(np.concatenate([non_neu, kept_neu]))
+            train_ds = Subset(train_ds, keep_idx.tolist())
+            y_tr_sub = y_tr_sub[keep_idx]
+            print(f"Undersampled neutral {len(neu_idx)} -> {args.neutral_cap} (train={len(train_ds)})")
 
     if args.include_fer2013 or args.include_affectnet:
         print(f"Combined training dataset -> train={len(train_ds)}, val={len(val_ds)}")
 
-    tr_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=0)
-    va_loader = DataLoader(val_ds, batch_size=32, shuffle=False, num_workers=0)
-    te_loader = DataLoader(test_clean_ds, batch_size=32, shuffle=False, num_workers=0)
+    loader_kw: dict[str, Any] = {
+        "num_workers": num_workers,
+        "pin_memory": (device_preview.type == "cuda"),
+        "persistent_workers": (num_workers > 0),
+    }
+    tr_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, **loader_kw)
+    va_loader = DataLoader(val_ds, batch_size=max(32, args.batch_size), shuffle=False, **loader_kw)
+    te_loader = DataLoader(test_clean_ds, batch_size=max(32, args.batch_size), shuffle=False, **loader_kw)
 
     backbone = load_backbone(cfg)
     device = next(backbone.parameters()).device
@@ -154,7 +273,12 @@ def main() -> None:
     cw_np = 1.0 / np.sqrt(np.maximum(counts, 1))
     cw_np = cw_np / cw_np.mean()
     class_weights = torch.tensor(cw_np, dtype=torch.float32, device=device)
-    criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=args.label_smoothing)
+    if args.focal_gamma > 0:
+        criterion: nn.Module = WeightedFocalLoss(
+            weight=class_weights, gamma=args.focal_gamma, label_smoothing=args.label_smoothing
+        )
+    else:
+        criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=args.label_smoothing)
 
     param_groups = [
         {"params": [p for n, p in backbone.named_parameters() if n.startswith("stages.2.")], "lr": 7e-6},

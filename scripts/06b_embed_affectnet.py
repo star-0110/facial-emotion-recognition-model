@@ -1,5 +1,7 @@
+import argparse
 import json
 from pathlib import Path
+import shutil
 import sys
 
 import numpy as np
@@ -13,7 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.data.dataset import AFFECTNET_TO_RAF, AffectNetYoloDataset
 from src.data.preprocess import build_transform
 from src.embeddings import extract_split_embeddings
-from src.model_loader import load_backbone
+from src.model_loader import load_backbone, load_fer_models
 
 
 def _l2n(x: np.ndarray) -> np.ndarray:
@@ -30,23 +32,35 @@ def _max_cos_sim(x_q: np.ndarray, x_r: np.ndarray, chunk_size: int = 512) -> np.
 
 def main() -> None:
     """Extract DINOv3 embeddings for AffectNet YOLO_format and flag test near-duplicates."""
+    parser = argparse.ArgumentParser(description="Extract DINOv3 embeddings for AffectNet.")
+    parser.add_argument("--mode", default="harmonized", choices=["harmonized", "aligned"])
+    parser.add_argument("--use-finetuned", action="store_true", help="Extract using outputs/finetuned/best.pt backbone.")
+    args = parser.parse_args()
+
     cfg = yaml.safe_load((PROJECT_ROOT / "configs/config.yaml").read_text(encoding="utf-8"))
+    cfg["preprocess_mode"] = args.mode
     torch.manual_seed(int(cfg["seed"]))
     out_dir = PROJECT_ROOT / cfg["outputs_dir"]
-    aff_emb_dir = out_dir / "embeddings" / "affectnet"
+    aff_sub = "affectnet" if args.mode == "harmonized" else f"affectnet_{args.mode}"
+    aff_emb_dir = out_dir / "embeddings" / aff_sub
+    if args.use_finetuned:
+        shutil.rmtree(aff_emb_dir / "chunks", ignore_errors=True)
     label_map_path = out_dir / "label_map.json"
     aff_root = PROJECT_ROOT / "data" / "YOLO_format"
     yolo_names = yaml.safe_load((aff_root / "data.yaml").read_text(encoding="utf-8"))["names"]
 
     transform = build_transform(cfg)
-    model = load_backbone(cfg)
+    model = load_fer_models(cfg, out_dir)[0] if args.use_finetuned else load_backbone(cfg)
 
     for split in ("train", "valid", "test"):
         ds = AffectNetYoloDataset(aff_root / split, yolo_names, label_map_path, transform=transform)
         emb, _, _ = extract_split_embeddings(
             model, ds, out_dir=aff_emb_dir, split=split, batch_size=int(cfg["batch_size"]), chunk_size=1000
         )
-        print(f"[affectnet/{split}] Merged shape={emb.shape}, dtype={emb.dtype}")
+        print(f"[{aff_sub}/{split}] Merged shape={emb.shape}, dtype={emb.dtype}")
+
+    if args.mode != "harmonized":
+        return
 
     aff_tr = _l2n(np.load(aff_emb_dir / "train_embeddings.npy"))
     aff_te = _l2n(np.load(aff_emb_dir / "test_embeddings.npy"))

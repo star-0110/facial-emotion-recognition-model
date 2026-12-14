@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 
-VALID_MODES = ("harmonized", "raw", "tightface", "degraded")
+VALID_MODES = ("harmonized", "raw", "tightface", "degraded", "aligned")
 CLASS_NAMES = ("anger", "disgust", "fear", "happiness", "neutral", "sadness", "surprise")
 
 
@@ -58,7 +58,7 @@ def _validate_index_list(
 def _load_npy(path: Path) -> np.ndarray:
     if not path.is_file():
         raise FileNotFoundError(f"Required embedding file not found: {path}")
-    return np.load(path, mmap_mode="r")
+    return np.load(path)
 
 
 def _exact_row_overlap(left: np.ndarray, right: np.ndarray) -> bool:
@@ -70,6 +70,7 @@ def _check_optional_auxiliary(
     project_root: Path,
     include_fer2013: bool,
     include_affectnet: bool,
+    mode: str = "harmonized",
 ) -> list[tuple[str, Path, str]]:
     requests: list[tuple[str, Path, str]] = []
     if include_fer2013:
@@ -77,9 +78,9 @@ def _check_optional_auxiliary(
             ("FER-2013", project_root / "outputs" / "embeddings" / "fer2013", "fer")
         )
     if include_affectnet:
-        requests.append(
-            ("AffectNet", project_root / "outputs" / "embeddings" / "affectnet", "affectnet")
-        )
+        aff_aligned = project_root / "outputs" / "embeddings" / f"affectnet_{mode}"
+        aff_dir = aff_aligned if (mode != "harmonized" and aff_aligned.is_dir()) else (project_root / "outputs" / "embeddings" / "affectnet")
+        requests.append(("AffectNet", aff_dir, "affectnet"))
     for name, directory, dup_name in requests:
         train_embeddings = directory / "train_embeddings.npy"
         train_labels = directory / "train_labels.npy"
@@ -102,9 +103,10 @@ def load_auxiliary_training_data(
     project_root: Path | str,
     include_fer2013: bool = False,
     include_affectnet: bool = False,
+    mode: str = "harmonized",
 ) -> tuple[tuple[np.ndarray, np.ndarray], ...]:
     root = Path(project_root)
-    requests = _check_optional_auxiliary(root, include_fer2013, include_affectnet)
+    requests = _check_optional_auxiliary(root, include_fer2013, include_affectnet, mode=mode)
     loaded: list[tuple[np.ndarray, np.ndarray]] = []
     for name, directory, dup_name in requests:
         embeddings = _load_npy(directory / "train_embeddings.npy")
@@ -146,7 +148,7 @@ def load_rafdb(
         raise ValueError(f"Unknown RAF-DB mode {mode!r}; choose from {VALID_MODES}")
 
     root = Path(project_root)
-    _check_optional_auxiliary(root, include_fer2013, include_affectnet)
+    _check_optional_auxiliary(root, include_fer2013, include_affectnet, mode=mode)
 
     embedding_dir = root / "outputs" / "embeddings" / mode
     train_full = _load_npy(embedding_dir / "train_embeddings.npy")
@@ -229,7 +231,7 @@ def load_rafdb(
         )
 
     auxiliary_datasets = load_auxiliary_training_data(
-        root, include_fer2013, include_affectnet
+        root, include_fer2013, include_affectnet, mode=mode
     )
     for aux_x, _ in auxiliary_datasets:
         if aux_x.shape[1] != train_embeddings.shape[1]:

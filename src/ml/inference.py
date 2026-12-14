@@ -13,7 +13,7 @@ import torch.nn.functional as F
 import yaml
 
 from src.data.preprocess import crop_to_tensor, detect_faces_with_eyes
-from src.model_loader import load_backbone, load_head
+from src.model_loader import load_backbone, load_fer_models, load_head
 
 from .artifacts import (
     ArtifactBundle,
@@ -625,6 +625,21 @@ def load_backbone_and_optional_dl_head(
     Stage-2 fine-tuned checkpoint) so both classical ML artifacts and the DL MLP head share the
     exact same frozen DINOv3 embedding space in a single backbone forward pass.
     """
+    mode = str(cfg.get("preprocess_mode", "harmonized"))
+    emb_meta_path = out_dir / "embeddings" / mode / "meta.json"
+    use_finetuned = False
+    if emb_meta_path.is_file():
+        try:
+            use_finetuned = bool(json.loads(emb_meta_path.read_text(encoding="utf-8")).get("finetuned", False))
+        except Exception:
+            use_finetuned = False
+
+    if use_finetuned and (out_dir / "finetuned" / "best.pt").is_file():
+        backbone, ft_head, ft_meta = load_fer_models(dict(cfg), out_dir)
+        if not blend_dl:
+            return backbone, None, None
+        return backbone, ft_head, ft_meta
+
     backbone = load_backbone(dict(cfg))
     if not blend_dl:
         return backbone, None, None

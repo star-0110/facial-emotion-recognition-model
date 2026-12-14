@@ -480,14 +480,6 @@ def default_diverse_base_specs(seed: int = 42) -> tuple[BaseModelSpec, ...]:
             sampler="embedding_mixup",
         ),
         BaseModelSpec(
-            name="calibrated_linear_svc_l2",
-            model_name="calibrated_linear_svc",
-            preprocess="l2",
-            model_params={"C": 1.0, "cv": 2, "tol": 1e-3},
-            weighting="unweighted",
-            sampler="none",
-        ),
-        BaseModelSpec(
             name="xgboost_l2_effnum",
             model_name="xgboost",
             preprocess="l2",

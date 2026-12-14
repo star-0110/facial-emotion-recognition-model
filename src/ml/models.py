@@ -225,6 +225,15 @@ def _build_lightgbm(seed: int, params: dict[str, Any]) -> Any:
 def _build_xgboost(seed: int, params: dict[str, Any]) -> Any:
     from xgboost import XGBClassifier
 
+    use_cuda = False
+    if "device" not in params:
+        try:
+            import torch
+
+            use_cuda = torch.cuda.is_available()
+        except ImportError:
+            use_cuda = False
+
     kwargs: dict[str, Any] = {
         "n_estimators": 200,
         "learning_rate": 0.05,
@@ -238,6 +247,8 @@ def _build_xgboost(seed: int, params: dict[str, Any]) -> Any:
         "n_jobs": 1,
         "verbosity": 0,
     }
+    if use_cuda:
+        kwargs["device"] = "cuda"
     kwargs.update(params)
     return XGBClassifier(**kwargs)
 

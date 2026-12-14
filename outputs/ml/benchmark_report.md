@@ -10,8 +10,8 @@
 
 - **Top 6-Family Benchmark Standalone (CV OOF):** `shrinkage_lda` (`discriminant`, preprocess=`raw`) achieved **Macro-F1 0.7245** (Excl-Neutral Macro-F1 0.6802, Disgust recall 0.4615, Fear recall 0.4982).
 - **Best Class-Imbalance Strategy (CV OOF):** `unweighted__adasyn__logit_bias` (`oversampling`, weighting=`unweighted`, sampler=`adasyn`, postprocess=`logit_bias`) reached **Macro-F1 0.7208** (Disgust recall 0.4448, Fear recall 0.4351).
-- **Winning Ensemble on Held-Out `test_clean` (`N=3,625`):** `oof_stacking_ensemble` post-processed achieved **Acc 0.8337**, **Macro-F1 0.7433** (+0.0258 vs Stage-1 PyTorch MLP head), -0.0865 vs Stage-2 RAF-DB ConvNeXt (Excl-Neutral Macro-F1 0.7018, Disgust recall 0.4581, Fear recall 0.6000).
-- **Winning Standalone on Held-Out `test_clean` (`N=3,625`):** `shrinkage_lda_raw` post-processed achieved **Acc 0.8259**, **Macro-F1 0.7335** (Excl-Neutral Macro-F1 0.6903, Disgust recall 0.4000, Fear recall 0.5385).
+- **Winning Ensemble on Held-Out `test_clean` (`N=3,625`):** `oof_stacking_ensemble` post-processed achieved **Acc 0.8869**, **Macro-F1 0.8168** (+0.0993 vs Stage-1 PyTorch MLP head), -0.0130 vs Stage-2 RAF-DB ConvNeXt (Excl-Neutral Macro-F1 0.7896, Disgust recall 0.6452, Fear recall 0.7385).
+- **Winning Standalone on Held-Out `test_clean` (`N=3,625`):** `shrinkage_lda_raw` post-processed achieved **Acc 0.8819**, **Macro-F1 0.8060** (Excl-Neutral Macro-F1 0.7759, Disgust recall 0.5355, Fear recall 0.6923).
 - **Recorded Reference Anchors:** Untuned LogReg Macro-F1 `0.6872` (RAF-DB full test (N=4,095)), Stage-1 Frozen PyTorch MLP Macro-F1 `0.7175` (RAF-DB test_clean (N=3,625)), Stage-2 Fine-Tuned ConvNeXt Macro-F1 `0.8298` (RAF-DB test_clean (N=3,625)) to `0.8476` (Multi-Dataset).
 
 ---
@@ -20,8 +20,8 @@
 
 | Model / System | Family / Track | Eval Split | 7-Class Acc | 7-Class Macro-F1 | Excl-Neutral Acc | Excl-Neutral Macro-F1 | Disgust Recall | Fear Recall |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **oof_stacking_ensemble** (Post-Processed) | ML Ensemble | RAF-DB `test_clean` (N=3,625) | 0.8337 | **0.7433** | 0.7817 | 0.7018 | 0.4581 | 0.6000 |
-| **shrinkage_lda_raw** (Post-Processed) | Classical ML Winner | RAF-DB `test_clean` (N=3,625) | 0.8259 | **0.7335** | 0.7715 | 0.6903 | 0.4000 | 0.5385 |
+| **oof_stacking_ensemble** (Post-Processed) | ML Ensemble | RAF-DB `test_clean` (N=3,625) | 0.8869 | **0.8168** | 0.8517 | 0.7896 | 0.6452 | 0.7385 |
+| **shrinkage_lda_raw** (Post-Processed) | Classical ML Winner | RAF-DB `test_clean` (N=3,625) | 0.8819 | **0.8060** | 0.8458 | 0.7759 | 0.5355 | 0.6923 |
 | `shrinkage_lda` (raw) | Discriminant (LDA) (`discriminant`) | 5-Fold CV OOF | 0.8303 | 0.7245 | 0.7750 | 0.6802 | 0.4615 | 0.4982 |
 | `calibrated_linear_svc` (l2) | Linear (`linear`) | 5-Fold CV OOF | 0.8378 | 0.7091 | 0.7842 | 0.6624 | 0.2839 | 0.3368 |
 | `rbf_svm` (l2_pca) | Kernel (RBF-SVM) (`kernel`) | 5-Fold CV OOF | 0.8123 | 0.6703 | 0.7544 | 0.6213 | 0.1888 | 0.3088 |
@@ -123,22 +123,22 @@
 
 | Candidate | Split | Stage | 7-Class Acc | 7-Class Macro-F1 | Excl-Neutral Macro-F1 | Disgust Recall | Fear Recall | Log-Loss |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `standalone` | 5-Fold CV OOF | Raw | 0.8303 | 0.7245 | 0.6802 | 0.4615 | 0.4982 | 0.6782 |
-| `standalone` | 5-Fold CV OOF | Post (temperature+logit_bias) | 0.8325 | 0.7236 | 0.6788 | 0.4531 | 0.4491 | 0.5078 |
-| `soft_voting_ensemble` | 5-Fold CV OOF | Raw | 0.8382 | 0.7325 | 0.6894 | 0.4280 | 0.5053 | 0.5050 |
-| `soft_voting_ensemble` | 5-Fold CV OOF | Post (temperature+logit_bias) | 0.8361 | 0.7303 | 0.6874 | 0.4517 | 0.4561 | 0.4874 |
-| `oof_stacking_ensemble` | 5-Fold CV OOF | Raw | 0.8421 | 0.7305 | 0.6870 | 0.3818 | 0.4386 | 0.4777 |
-| `oof_stacking_ensemble` | 5-Fold CV OOF | Post (temperature+logit_bias) | 0.8377 | 0.7342 | 0.6913 | 0.4713 | 0.5158 | 0.4986 |
-| `standalone` | `head_val` (N=2,457) | Raw | 0.8242 | 0.7245 | 0.6802 | 0.4953 | 0.5814 | 0.6723 |
-| `standalone` | `head_val` (N=2,457) | Post | 0.8250 | 0.7259 | 0.6819 | 0.4579 | 0.5581 | 0.5033 |
-| `soft_voting_ensemble` | `head_val` (N=2,457) | Raw | 0.8335 | 0.7379 | 0.6962 | 0.5327 | 0.6279 | 0.5155 |
-| `soft_voting_ensemble` | `head_val` (N=2,457) | Post | 0.8364 | 0.7412 | 0.7000 | 0.5421 | 0.5814 | 0.4972 |
-| `oof_stacking_ensemble` | `head_val` (N=2,457) | Raw | 0.8364 | 0.7368 | 0.6941 | 0.4112 | 0.5349 | 0.4852 |
-| `oof_stacking_ensemble` | `head_val` (N=2,457) | Post | 0.8388 | 0.7440 | 0.7029 | 0.4579 | 0.5581 | 0.4931 |
-| **`standalone`** | **`test_clean` (N=3,625)** | Raw | 0.8204 | **0.7282** | 0.6841 | 0.4194 | 0.6154 | 0.6991 |
-| **`standalone`** | **`test_clean` (N=3,625)** | Post-Processed | 0.8259 | **0.7335** | 0.6903 | 0.4000 | 0.5385 | 0.5246 |
-| **`oof_stacking_ensemble`** | **`test_clean` (N=3,625)** | Raw | 0.8348 | **0.7401** | 0.6980 | 0.3484 | 0.5538 | 0.5012 |
-| **`oof_stacking_ensemble`** | **`test_clean` (N=3,625)** | Post-Processed | 0.8337 | **0.7433** | 0.7018 | 0.4581 | 0.6000 | 0.5144 |
+| `standalone` | 5-Fold CV OOF | Raw | 0.9262 | 0.8697 | 0.8503 | 0.7441 | 0.6842 | 0.4035 |
+| `standalone` | 5-Fold CV OOF | Post (temperature+logit_bias) | 0.9272 | 0.8696 | 0.8498 | 0.7441 | 0.7088 | 0.2177 |
+| `soft_voting_ensemble` | 5-Fold CV OOF | Raw | 0.9326 | 0.8787 | 0.8609 | 0.7413 | 0.7088 | 0.1935 |
+| `soft_voting_ensemble` | 5-Fold CV OOF | Post (temperature+logit_bias) | 0.9344 | 0.8804 | 0.8626 | 0.7916 | 0.7088 | 0.1948 |
+| `oof_stacking_ensemble` | 5-Fold CV OOF | Raw | 0.9381 | 0.8854 | 0.8682 | 0.7678 | 0.6842 | 0.2023 |
+| `oof_stacking_ensemble` | 5-Fold CV OOF | Post (temperature+logit_bias) | 0.9384 | 0.8899 | 0.8733 | 0.8042 | 0.8000 | 0.2220 |
+| `standalone` | `head_val` (N=2,457) | Raw | 0.8877 | 0.8171 | 0.7892 | 0.6075 | 0.7209 | 0.7123 |
+| `standalone` | `head_val` (N=2,457) | Post | 0.8893 | 0.8174 | 0.7881 | 0.6262 | 0.7209 | 0.3337 |
+| `soft_voting_ensemble` | `head_val` (N=2,457) | Raw | 0.8962 | 0.8268 | 0.8002 | 0.5981 | 0.6977 | 0.2909 |
+| `soft_voting_ensemble` | `head_val` (N=2,457) | Post | 0.8958 | 0.8286 | 0.8019 | 0.6822 | 0.7674 | 0.3095 |
+| `oof_stacking_ensemble` | `head_val` (N=2,457) | Raw | 0.9007 | 0.8359 | 0.8106 | 0.6075 | 0.6977 | 0.3259 |
+| `oof_stacking_ensemble` | `head_val` (N=2,457) | Post | 0.9015 | 0.8381 | 0.8126 | 0.6636 | 0.7907 | 0.3535 |
+| **`standalone`** | **`test_clean` (N=3,625)** | Raw | 0.8839 | **0.8120** | 0.7828 | 0.5484 | 0.6923 | 0.7902 |
+| **`standalone`** | **`test_clean` (N=3,625)** | Post-Processed | 0.8819 | **0.8060** | 0.7759 | 0.5355 | 0.6923 | 0.3615 |
+| **`oof_stacking_ensemble`** | **`test_clean` (N=3,625)** | Raw | 0.8880 | **0.8197** | 0.7928 | 0.6258 | 0.6923 | 0.3814 |
+| **`oof_stacking_ensemble`** | **`test_clean` (N=3,625)** | Post-Processed | 0.8869 | **0.8168** | 0.7896 | 0.6452 | 0.7385 | 0.4245 |
 
 
 ![Standalone Confusion Matrix](figures/confusion_matrix_standalone.png)
@@ -162,8 +162,8 @@
 | cosine_knn [instance_based] (CV) | 0.5758 | 0.0881 | 0.3404 | 0.8391 | 0.8729 | 0.5483 | 0.4211 |
 | random_forest [bagging_ensemble] (CV) | 0.6591 | 0.0056 | 0.1088 | 0.8862 | 0.9420 | 0.4641 | 0.2926 |
 | Imbalance Best: unweighted__adasyn__logit_bias (CV) | 0.7618 | 0.4448 | 0.4351 | 0.8974 | 0.9845 | 0.7116 | 0.7252 |
-| shrinkage_lda_raw (Post, test_clean) | 0.7906 | 0.4000 | 0.5385 | 0.8702 | 0.9955 | 0.7229 | 0.7177 |
-| oof_stacking_ensemble (Post, test_clean) | 0.7814 | 0.4581 | 0.6000 | 0.8884 | 0.9955 | 0.7312 | 0.7177 |
+| shrinkage_lda_raw (Post, test_clean) | 0.8390 | 0.5355 | 0.6923 | 0.9290 | 0.9943 | 0.8313 | 0.8061 |
+| oof_stacking_ensemble (Post, test_clean) | 0.8207 | 0.6452 | 0.7385 | 0.9371 | 0.9966 | 0.8354 | 0.8061 |
 
 
 ![Per-Class Recall Heatmap](figures/per_class_recall_heatmap.png)
@@ -174,10 +174,10 @@
 
 | Model / Stage | Bins | ECE | MCE |
 | :--- | ---: | ---: | ---: |
-| Standalone Raw (test_clean) | 10 | 0.0938 | 0.2332 |
-| Standalone Post-Processed (test_clean) | 10 | 0.0237 | 0.1811 |
-| Ensemble Raw (test_clean) | 10 | 0.0181 | 0.0749 |
-| Ensemble Post-Processed (test_clean) | 10 | 0.0137 | 0.1276 |
+| Standalone Raw (test_clean) | 10 | 0.0925 | 0.3636 |
+| Standalone Post-Processed (test_clean) | 10 | 0.0333 | 0.1109 |
+| Ensemble Raw (test_clean) | 10 | 0.0436 | 0.2133 |
+| Ensemble Post-Processed (test_clean) | 10 | 0.0263 | 0.1562 |
 
 
 ![Calibration Reliability Diagram](figures/calibration_reliability.png)

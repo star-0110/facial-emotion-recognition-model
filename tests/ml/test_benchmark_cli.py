@@ -230,8 +230,8 @@ class TestBenchmarkCLI(unittest.TestCase):
             sweep_payload = json.loads(out_sweep.read_text(encoding="utf-8"))
             self.assertTrue(sweep_payload["metadata"]["sweep"])
             self.assertEqual(sweep_payload["metadata"]["modes"], list(VALID_MODES))
-            # 4 modes x (3 LR configs + 3 LDA configs) = 24 runs
-            self.assertEqual(len(sweep_payload["runs"]), 24)
+            # len(VALID_MODES) x (3 LR configs + 3 LDA configs)
+            self.assertEqual(len(sweep_payload["runs"]), len(VALID_MODES) * 6)
             lr_cs = {
                 run["model_params"]["C"]
                 for run in sweep_payload["runs"]

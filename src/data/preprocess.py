@@ -3,6 +3,7 @@
 Edit this module to experiment with normalization, resizing, or cleaning.
 """
 
+from functools import partial
 import random
 from pathlib import Path
 import sys
@@ -200,6 +201,26 @@ def _tightface_harmonize(pil_img: Image.Image, crop_fraction: float, crop_margin
     return harmonize(pil_img, crop_fraction=crop_fraction)
 
 
+def _degrade_then_harmonize(pil_img: Image.Image, crop_fraction: float) -> Image.Image:
+    return harmonize(degrade_hires(pil_img, degrade_all=True), crop_fraction=crop_fraction)
+
+
+def _domain_degrade(pil_img: Image.Image) -> Image.Image:
+    return degrade_hires(
+        pil_img,
+        degrade_all=True,
+        downscale_prob=0.35,
+        min_scale=64,
+        jpeg_prob=0.35,
+        jpeg_quality=(40, 85),
+        blur_prob=0.15,
+        blur_kernels=(3,),
+        grayscale_prob=0.20,
+        noise_prob=0.25,
+        noise_std_range=(3.0, 8.0),
+    )
+
+
 def build_transform(config: dict[str, Any]) -> transforms.Compose:
     """Build deterministic preprocessing transform for raw/harmonized/degraded/tightface."""
     mode = config.get("preprocess_mode", "harmonized")
@@ -211,13 +232,13 @@ def build_transform(config: dict[str, Any]) -> transforms.Compose:
 
     steps: list[Any] = []
     if mode == "harmonized":
-        steps.append(transforms.Lambda(lambda img: harmonize(img, crop_fraction=crop_fraction)))
+        steps.append(partial(harmonize, crop_fraction=crop_fraction))
     elif mode == "degraded":
-        steps.append(transforms.Lambda(lambda img: harmonize(degrade_hires(img, degrade_all=True), crop_fraction=crop_fraction)))
+        steps.append(partial(_degrade_then_harmonize, crop_fraction=crop_fraction))
     elif mode == "tightface":
-        steps.append(transforms.Lambda(lambda img: _tightface_harmonize(img, crop_fraction=crop_fraction, crop_margin=crop_margin)))
+        steps.append(partial(_tightface_harmonize, crop_fraction=crop_fraction, crop_margin=crop_margin))
     elif mode == "aligned":
-        steps.append(transforms.Lambda(lambda img: detect_and_align_face(img, crop_margin=crop_margin, crop_fraction=crop_fraction)))
+        steps.append(partial(detect_and_align_face, crop_margin=crop_margin, crop_fraction=crop_fraction))
     elif mode != "raw":
         raise ValueError(f"Unknown preprocess_mode: {mode!r}")
 
@@ -254,9 +275,9 @@ def build_train_transform(
 
     steps: list[Any] = []
     if align_faces:
-        steps.append(transforms.Lambda(lambda img: detect_and_align_face(img, crop_margin=crop_margin, crop_fraction=crop_fraction)))
+        steps.append(partial(detect_and_align_face, crop_margin=crop_margin, crop_fraction=crop_fraction))
     else:
-        steps.append(transforms.Lambda(lambda img: harmonize(img, crop_fraction=crop_fraction)))
+        steps.append(partial(harmonize, crop_fraction=crop_fraction))
 
     if aug_preset == "baseline":
         steps.extend([
@@ -266,23 +287,7 @@ def build_train_transform(
         ])
     else:
         if aug_preset in {"domain", "full"}:
-            steps.append(
-                transforms.Lambda(
-                    lambda img: degrade_hires(
-                        img,
-                        degrade_all=True,
-                        downscale_prob=0.35,
-                        min_scale=64,
-                        jpeg_prob=0.35,
-                        jpeg_quality=(40, 85),
-                        blur_prob=0.15,
-                        blur_kernels=(3,),
-                        grayscale_prob=0.20,
-                        noise_prob=0.25,
-                        noise_std_range=(3.0, 8.0),
-                    )
-                )
-            )
+            steps.append(_domain_degrade)
         steps.extend([
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.RandomAffine(

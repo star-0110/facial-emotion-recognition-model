@@ -95,48 +95,45 @@ Required local assets (gitignored):
 
 ---
 
-## Current Benchmarks (`outputs/finetuned/best.pt`, `val_f1=0.7689`)
+## Current Benchmarks (`val_f1=0.8359`)
 
-Trained cleanly without blur on deduplicated `RAF-DB + FER 2013 + AffectNet` (`train=47,169`), validated on curated `RAF-DB val + FER 2013 val` (`N=6,764`), with `logit_bias` (`disgust: 0.25`, `fear: 0.25`, `happiness: 0.5`, others `0.0`):
+Trained on deduplicated `RAF-DB + AffectNet` (FER 2013 dropped to avoid noisy `fear` labels), `--align-faces` (cached in `outputs/aligned_cache/`), `--aug-preset domain`, `WeightedFocalLoss(gamma=2.0, label_smoothing=0.05)`, and `--neutral-cap 1000` (`train=23,615`, `logit_bias=0.0`):
 
-## Final Benchmark Results
+### Held-Out `RAF-DB test_clean` (`N=3,625`)
 
-### Multi-Person Unseen Test Splits (`outputs/finetuned/best.pt`, `val_f1=0.7689`)
+| Model | Setting | Acc | Macro-F1 | Excl-Neutral Macro-F1 | Anger Recall | Disgust Recall | Fear Recall | Sadness Recall | Neutral Recall |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Stage-2 ConvNeXt (`outputs/finetuned/best.pt`)** | Aligned + Focal Loss (`bias=0`) | **`0.8883`** | `0.8143` | `0.7863` | **`0.8416`** | `0.6323` | `0.6462` | **`0.8646`** | `0.9932` |
+| **ML `oof_stacking_ensemble` (`best_ensemble.joblib`)** | Raw (on fine-tuned aligned emb) | `0.8880` | **`0.8197`** | **`0.7928`** | — | `0.6258` | `0.6923` | — | — |
+| **ML `oof_stacking_ensemble` (`best_ensemble.joblib`)** | Post-processed (`temp + logit_bias`) | `0.8869` | `0.8168` | `0.7896` | `0.8207` | **`0.6452`** | **`0.7385`** | `0.8354` | `0.9966` |
+| **ML `shrinkage_lda_raw` (`best_standalone.joblib`)** | Raw (on fine-tuned aligned emb) | `0.8839` | `0.8120` | `0.7828` | — | `0.5484` | `0.6923` | — | — |
 
-| Test Split | Setting | Acc | Macro-F1 | Anger Recall | Fear Recall | Sadness Recall | Neutral Recall |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **RAF-DB `test_clean`** (`N=3625`) | Raw (`bias=0`) | `0.9112` | `0.8457` | `0.8887` | `0.6000` | `0.8771` | `0.9989` |
-| **RAF-DB `test_clean`** (`N=3625`) | Tuned `logit_bias` | **`0.9117`** | **`0.8476`** | **`0.8809`** | **`0.6308`** | **`0.8750`** | `0.9989` |
-| **FER 2013 `test`** (`N=7178`) | Raw (`bias=0`) | `0.7112` | `0.6798` | `0.6190` | `0.5068` | `0.6135` | `0.7421` |
-| **FER 2013 `test`** (`N=7178`) | Tuned `logit_bias` | **`0.7112`** | **`0.6823`** | **`0.6002`** | **`0.5518`** | **`0.5974`** | `0.7234` |
-| **AffectNet `test`** (`N=2423`) | Raw (`bias=0`) | **`0.7619`** | **`0.7540`** | `0.6789` | `0.7138` | `0.7410` | `0.7000` |
-| **AffectNet `test`** (`N=2423`) | Tuned `logit_bias` | `0.7610` | `0.7532` | **`0.6684`** | **`0.7264`** | **`0.7302`** | `0.6960` |
-
-### Webcam Holdout ([scripts/eval_webcam.py](file:///C:/work/projects/ai%20CV%20project/scripts/eval_webcam.py), `N=54`)
-- Overall: **`0.5000 (27/54)`** (`margin=0.10`, `logit_bias=[0.0, 0.25, 0.25, 0.5, 0.0, 0.0, 0.0]`)
-- Per-class recall: `anger: 0.2857 (2/7)`, `disgust: 1.0 (9/9)`, `fear: 0.0 (0/10)`, `happiness: 0.75 (6/8)`, `neutral: 0.8 (4/5)`, `sadness: 0.1111 (1/9)`, `surprise: 0.8333 (5/6)`
-- Note: Unlike the static curated benchmarks (`88.1%` anger, `63.1%–72.6%` fear, `59.7%–87.5%` sadness), on live unaligned YuNet crops subtle `sadness` (`8/9`) and `fear` (`4/10`) still tilt toward `disgust` (`+0.25` bias).
+*(Previous multi-dataset `RAF-DB + FER 2013 + AffectNet` baseline without Focal Loss / neutral cap: `test_clean` `0.9117` acc / `0.8476` macro-F1, `FER 2013 test` `0.7112` acc, `AffectNet test` `0.7610` acc, `webcam_eval` `N=54` `0.5000` acc.)*
 
 ---
 
 ## Usage
 
 ```powershell
-# Live webcam demo ([s] save screenshot to outputs/screenshots/, [q]/[Esc]/X quit)
+# Live webcam demo (DL) and live ML / blended demo
 .venv\Scripts\python.exe app\live_fer.py
+.venv\Scripts\python.exe app\live_fer_ml.py
 
-# Single image prediction
+# Single image prediction (DL or ML)
 .venv\Scripts\python.exe scripts\05_predict_image.py path\to\face.jpg
+.venv\Scripts\python.exe scripts\ml_predict_image.py path\to\face.jpg
 
 # Webcam holdout evaluation (+ optional --sweep-margin, --sweep-offset, --dump-logits)
 .venv\Scripts\python.exe scripts\eval_webcam.py
 
-# Stage-1 head -> Stage-2 ConvNeXt fine-tune -> multi-person logit_bias tuning
-.venv\Scripts\python.exe scripts\04_train_head.py --include-fer2013 --include-affectnet
-.venv\Scripts\python.exe scripts\04b_finetune_backbone.py --include-fer2013 --include-affectnet --epochs 4 --batch-size 16 --patience 2
-.venv\Scripts\python.exe scripts\07_tune_logit_bias.py
+# Stage-2 ConvNeXt fine-tune (cached aligned crops + Focal Loss + neutral cap) -> extract aligned embeddings -> ML train + report
+.venv\Scripts\python.exe scripts\04b_finetune_backbone.py --include-affectnet --aug-preset domain --align-faces --focal-gamma 2.0 --neutral-cap 1000 --epochs 5 --batch-size 32 --num-workers 2 --patience 2
+.venv\Scripts\python.exe scripts\03_extract_embeddings.py --mode aligned --use-finetuned
+.venv\Scripts\python.exe scripts\06b_embed_affectnet.py --mode aligned --use-finetuned
+.venv\Scripts\python.exe scripts\ml_train.py --mode aligned --include-affectnet
+.venv\Scripts\python.exe scripts\ml_report.py
 
-# Unit tests
+# Unit & ML tests
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
@@ -155,6 +152,6 @@ See [docs/colab.md](docs/colab.md) for authentication, asset syncing, execution 
 ---
 
 ## Known Limitations
-- **Subtle webcam expressions (`fear` / `sadness`):** Even with `63%–73%` `fear` and `60%–88%` `sadness` recall on curated multi-person test splits, subtle unposed webcam expressions still tilt toward `disgust` or `neutral` (`fear=0/10`, `sadness=1/9` on the 54-image webcam holdout).
-- **RAF-DB `neutral` source gap:** RAF-DB `neutral` samples are hi-res (`≥268px`) portraits while the other 6 classes are `100×100` crops; `harmonize()` + `FER 2013` + `AffectNet` reduce this bias.
-- **Windows DataLoader:** Keep `num_workers=0` in training scripts to avoid Windows/macOS multiprocessing spawn issues.
+- **Subtle live webcam expressions (`anger` / `sadness` vs `neutral`):** Even with `84.2%` `anger`, `86.5%` `sadness`, and `64.6%–73.9%` `fear` recall on curated `test_clean`, subtle unposed webcam expressions still lean toward `neutral` when `logit_bias=0.0` and `data/webcam_calib/` is empty.
+- **RAF-DB `neutral` source gap:** RAF-DB `neutral` samples are hi-res (`≥268px`) portraits while the other 6 classes are `100×100` crops; `--neutral-cap 1000` + `WeightedFocalLoss` + `AffectNet` reduce this bias.
+- **DataLoader workers:** `04b_finetune_backbone.py` defaults to `--num-workers 2` on CUDA (with picklable transforms and `outputs/aligned_cache/`); keep `num_workers=0` on CPU/MPS or uncached runs if Windows spawn issues appear.
