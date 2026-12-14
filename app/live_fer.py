@@ -1,3 +1,4 @@
+import argparse
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -5,6 +6,7 @@ from pathlib import Path
 import sys
 import threading
 import time
+from typing import Any, Sequence
 
 import cv2
 import numpy as np
@@ -134,8 +136,64 @@ def draw_prob_bars(display: np.ndarray, names: list[str], probs: np.ndarray) -> 
         cv2.putText(display, f"{p * 100:4.0f}%", (214, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
 
 
-def main() -> None:
+class EmotionSerialSender:
+    """Send emotion codes ('0'-'6', '7'=no face) over Serial only when the state changes."""
+
+    def __init__(self, port: str | None = None, baud: int = 115200) -> None:
+        self._ser: Any = None
+        self._last_code: int | None = None
+        if not port:
+            return
+        try:
+            import serial
+            from serial.tools import list_ports
+
+            target = port
+            if port.lower() == "auto":
+                ports = list(list_ports.comports())
+                if not ports:
+                    print("WARNING: --serial-port auto found no serial devices; continuing without serial.")
+                    return
+                target = ports[0].device
+            self._ser = serial.Serial(target, int(baud), timeout=0.1)
+            time.sleep(2.0)  # Arduino/ESP32 resets on serial open
+            print(f"Serial RoboEyes connected on {target} @ {baud}")
+        except Exception as exc:
+            print(f"WARNING: Could not open serial port {port!r} ({exc}); continuing without serial.")
+            self._ser = None
+
+    def send(self, code: int) -> None:
+        if self._ser is None or code == self._last_code:
+            return
+        try:
+            self._ser.write(f"{int(code)}".encode("ascii"))
+            self._last_code = code
+        except Exception as exc:
+            print(f"WARNING: Serial write failed ({exc}); disabling serial output.")
+            self.close()
+
+    def close(self) -> None:
+        if self._ser is not None:
+            try:
+                if self._last_code != 7:
+                    self._ser.write(b"7")
+            except Exception:
+                pass
+            try:
+                self._ser.close()
+            except Exception:
+                pass
+            self._ser = None
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     """Run live webcam facial expression recognition."""
+    parser = argparse.ArgumentParser(description="Live OpenCV webcam FER (DINOv3).")
+    parser.add_argument("--camera-index", type=int, default=0, help="OpenCV webcam device index.")
+    parser.add_argument("--serial-port", type=str, default=None, help="Serial port (e.g. COM3, /dev/cu.usbserial-*, or 'auto') for RoboEyes OLED.")
+    parser.add_argument("--serial-baud", type=int, default=115200, help="Serial baud rate (default: 115200).")
+    args = parser.parse_args(argv)
+
     cfg = yaml.safe_load((PROJECT_ROOT / "configs/config.yaml").read_text(encoding="utf-8"))
     out_dir = PROJECT_ROOT / cfg["outputs_dir"]
     names: list[str] = json.loads((out_dir / "label_map.json").read_text(encoding="utf-8"))["names"]
@@ -154,7 +212,8 @@ def main() -> None:
     logit_bias = get_logit_bias_vector(cfg, names)
     crop_margin = float(cfg.get("crop_margin", 0.15))
 
-    cap = open_webcam(0)
+    cap = open_webcam(int(args.camera_index))
+    serial_tx = EmotionSerialSender(args.serial_port, int(args.serial_baud))
 
     win_name = "Live FER (DINOv3)"
     cv2.namedWindow(win_name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
@@ -216,8 +275,10 @@ def main() -> None:
             if active:
                 primary = max(active, key=lambda t: t.box[2] * t.box[3])
                 draw_prob_bars(display, names, primary.ema_probs)
+                serial_tx.send(int(np.argmax(primary.ema_probs)))
             else:
                 cv2.putText(display, "No face detected", (18, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (80, 180, 255), 2, cv2.LINE_AA)
+                serial_tx.send(7)
 
             now = time.perf_counter()
             inst_fps = 1.0 / max(now - last_t, 1e-6)
@@ -239,6 +300,7 @@ def main() -> None:
                 cv2.imwrite(str(out_path), display)
                 status_msg = f"Saved {out_path.name}"
     finally:
+        serial_tx.close()
         reader.stop()
         cap.release()
         cv2.destroyAllWindows()

@@ -25,12 +25,10 @@ outputs/screenshots/
 
 # Intermediate embedding chunks (merged .npy files are kept)
 outputs/embeddings/*/chunks/
+outputs/aligned_cache/
 
 # AI agent plans, prompts, and internal recon logs
 PLAN.md
 plan.md
 *MEGA_PROMPT*.md
 outputs/phase0_report.md
-
-# Aligned face cache
-outputs/aligned_cache/

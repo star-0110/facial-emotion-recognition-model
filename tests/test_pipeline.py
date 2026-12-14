@@ -8,7 +8,7 @@ from PIL import Image
 import torch
 import yaml
 
-from app.live_fer import update_tracks
+from app.live_fer import EmotionSerialSender, update_tracks
 from src.data.preprocess import (
     align_face_eyes,
     build_raw_post_transform,
@@ -209,6 +209,30 @@ class TestPipeline(unittest.TestCase):
     def test_resolve_device(self) -> None:
         self.assertEqual(resolve_device("cpu").type, "cpu")
         self.assertIn(resolve_device("auto").type, {"cuda", "mps", "cpu"})
+
+    def test_emotion_serial_sender_dedups_and_closes(self) -> None:
+        sender = EmotionSerialSender(None)
+        sender.send(3)  # no-op without port
+
+        class _MockSer:
+            def __init__(self) -> None:
+                self.writes: list[bytes] = []
+                self.closed = False
+
+            def write(self, data: bytes) -> None:
+                self.writes.append(data)
+
+            def close(self) -> None:
+                self.closed = True
+
+        mock = _MockSer()
+        sender._ser = mock
+        sender.send(3)
+        sender.send(3)  # duplicate suppressed
+        sender.send(0)
+        sender.close()
+        self.assertEqual(mock.writes, [b"3", b"0", b"7"])
+        self.assertTrue(mock.closed)
 
 
 if __name__ == "__main__":

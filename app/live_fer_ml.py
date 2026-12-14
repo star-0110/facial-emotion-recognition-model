@@ -19,7 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.live_fer import FaceTrack, LatestFrameReader, update_tracks
+from app.live_fer import EmotionSerialSender, FaceTrack, LatestFrameReader, update_tracks
 from src.data.preprocess import (
     build_raw_post_transform,
     crop_to_tensor,
@@ -296,6 +296,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional extra per-class logit bias as a JSON object/array string or path to a JSON file.",
     )
+    parser.add_argument(
+        "--serial-port",
+        type=str,
+        default=None,
+        help="Optional serial port (e.g. COM3, /dev/cu.usbserial-*, or 'auto') for RoboEyes OLED.",
+    )
+    parser.add_argument(
+        "--serial-baud",
+        type=int,
+        default=115200,
+        help="Serial baud rate (default: 115200).",
+    )
     return parser
 
 
@@ -364,6 +376,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
+    serial_tx = EmotionSerialSender(args.serial_port, int(args.serial_baud))
+
     win_name = f"Live FER ({mode_label})"
     cv2.namedWindow(win_name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
     cv2.resizeWindow(win_name, 1120, 720)
@@ -400,6 +414,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 extra_logit_bias=extra_logit_bias,
                 apply_artifact_postprocess=not bool(args.no_artifact_postprocess),
             )
+            active = [t for t in tracks if t.missed == 0]
+            if active:
+                primary = max(active, key=lambda t: t.box[2] * t.box[3])
+                serial_tx.send(int(np.argmax(primary.ema_probs)))
+            else:
+                serial_tx.send(7)
 
             now = time.perf_counter()
             inst_fps = 1.0 / max(now - last_t, 1e-6)
@@ -428,6 +448,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 cv2.imwrite(str(out_path), display)
                 status_msg = f"Saved {out_path.name}"
     finally:
+        serial_tx.close()
         reader.stop()
         cap.release()
         cv2.destroyAllWindows()
